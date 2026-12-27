@@ -149,8 +149,9 @@ without showing the native launcher UI, then observes and surfaces its exit.
 This preserves LMB's release verification, recovery, and launch policy, and
 avoids reproducing a moving target. The native review tracks one managed
 launch, passes only `--play`, sets console stdio to null, uses Windows
-`CREATE_NO_WINDOW`, and waits on a background thread. Starting is refused
-unless the folder matches Sobia's verified install contract.
+`CREATE_NO_WINDOW`, and waits on a background thread. The waiter is created
+before the child so a thread-creation failure cannot orphan a launcher. Starting
+is refused unless the folder matches Sobia's compatibility contract.
 
 While LMB holds its start lock, settings are read-only in Sobia. When the launch
 ends normally or with an error, Sobia reloads the file because LMB may have
@@ -163,10 +164,17 @@ Current implementation:
 
 - `sobia_lmb::launch_plan` and `inspect_install` gate and describe the process.
 - `launch::start` manages a single running launch, records exit code or an
-  actionable failure, and spawns a wait thread.
+  actionable failure, and coordinates a waiter created before the process.
 - the React launcher polls status, marks editing unavailable as soon as a
   launch begins, keeps polling after lock appearance, and refreshes the
-  snapshot when the process ends.
+  snapshot when the process ends. On boot it asks the backend for existing
+  launch state, so reloading the renderer re-attaches instead of unlocking
+  editing. A failed status read is not treated as process exit: editing stays
+  locked and polling retries. The backend also refuses settings writes while a
+  managed launch runs.
+- the native main window sets `browserAcceleratorKeys` to false, keeping
+  WebView reload and DevTools shortcuts out of the app's normal keyboard
+  surface. Release verification must still exercise the packaged window.
 - log reading is restricted to the known relative names, bounded to a tail of
   24,000 bytes and 12,000 output characters, and never exposes arbitrary files.
 - LMB's runtime owns Windows HDR automation using its `display.hdr`,

@@ -18,18 +18,21 @@ by risk, and completion notes say what actually ran.
 
 ### Rust: pure adapter and Tauri boundary
 
-`cargo test --workspace` currently runs **31 tests**:
+`cargo test --workspace` currently runs **33 tests**:
 
-- **22 adapter tests** in `sobia-lmb`: install detection and contract gate;
+- **23 adapter tests** in `sobia-lmb` (17 integration, 6 core unit tests):
+  install detection and contract gate;
   baseline and HDR summary; preserving comments, unknown keys, ordering, BOM
   and CRLF; backup creation; stale revision, bad input, duplicate and unknown
   path refusal; independent HUD/scene/floor edits and resets; raw-block typing;
   real OS lock sharing; unknown-version and tolerant-syntax read-only behavior;
-  malformed/missing files; and atomic replacement with no leftover temp file.
+  malformed/missing files; an oversized manifest refused from its file metadata
+  before loading; and atomic replacement with no leftover temp file.
   HDR regressions cover separate HUD (150) and scene (203) fallbacks, coupled
   Paper White, mixed-case startup overrides, `[graphics.game]` black-floor
   ownership, and explicit override removal.
-- **2 Tauri error/identity tests**: stable error mapping and package identity.
+- **3 Tauri boundary-policy tests**: stable error mapping, package identity, and
+  rejection of settings writes while a managed launch is running.
 - **5 launch-boundary tests**: single-flight state transitions, outcome
   recording, refusal of an unverified folder without spawning, log allow-list
   and known-file selection, and bounded tail handling even for large logs.
@@ -47,19 +50,25 @@ and it does not launch LMB or the game.
 
 ### Frontend
 
-`npm test` currently runs **28 Vitest tests** in five files:
+`npm test` currently runs **36 Vitest tests** in five files:
 
-- 11 color/contrast/WCAG unit tests and 3 theme-storage tests;
+- 13 color/contrast/WCAG unit tests (including semantic status colors on custom
+  surfaces) and 3 theme-storage tests;
 - 4 synthetic demo-bridge tests (typed snapshot, independent HDR update,
   stale-revision rejection, startup-override reset);
-- 5 React integration tests: overview, editing HUD without touching scene or
-  floor, Changed revert with confirmation, `Ctrl+K` search/focus, and built-in
-  theme persistence;
-- 5 launch-flow React tests with a mocked native bridge: launching with the
+- 9 React integration tests: overview, editing HUD without touching scene or
+  floor, focus staying in a numeric control after Enter, Escape cancelling an
+  invalid draft, Changed revert with confirmation, `Ctrl+K` search focusing the
+  chosen setting, search and confirmation focus traps with opener restoration,
+  built-in theme persistence, and seeding a custom palette from a new base;
+- 7 launch-flow React tests with a mocked native bridge: launching with the
   chosen root, disabling edits and reloading after exit, showing a failed
-  launch and reading a log only on request, and recovering when the start call
-  itself rejects. The last two cover automatic peak capture from an
-  HDR-active primary display and preserving the saved value while HDR is off.
+  launch and reading a log only on request, recovering when the start call
+  itself rejects, and re-attaching after a renderer boot or a backend
+  `launchInProgress` refusal while keeping editing locked. Two more cover
+  automatic peak capture from an HDR-active primary display and preserving the
+  saved value while HDR is off. The native window disables WebView browser
+  accelerator keys so DevTools reload shortcuts are not part of the app.
 
 `npm run test:e2e` runs **2 Playwright checks** against the Vite harness using
 the installed Microsoft Edge. They cover Overview, Display & HDR, Graphics,
@@ -95,9 +104,17 @@ overflow at 1080×760. Screenshots are saved under ignored
   and logs cannot prove the symptom is gone or measure nits. Check on the real
   display, and use the LMB startup log for chosen values as evidence of
   configuration propagation only.
-- **Remediate audit findings**: independent schema/write, desktop security,
-  and UI/accessibility reviews have been run. Their remaining findings are
-  tracked for fixes before any release claim.
+- **Remediate remaining audit findings**: independent schema/write, desktop
+  security, and UI/accessibility reviews have been run. Fixed so far include
+  HDR fallback/black-floor/case semantics, launch reattachment and direct-write
+  refusal, bounded manifest reads, stable control focus, modal focus traps,
+  semantic contrast for custom themes, and theme-preview/base seeding.
+  Still open: detecting stale preset stamps, legacy numeric migration and
+  complete unknown-key baselines, rollback reporting after a post-write read
+  failure, mixed line-ending refusal, log symlink/growing-file hardening,
+  capability minimization, SHA-pinned Actions, small-type/target sizing, and
+  full screen-reader review. No release claim until those are resolved or
+  explicitly accepted.
 - Additional visual/error-state coverage: first-run welcome/error, locked
   read-only presentation, launch failure panel, malformed config, custom theme
   validation failures, and the packaged window's minimum size.
