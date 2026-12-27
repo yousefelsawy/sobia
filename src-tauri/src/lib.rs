@@ -74,7 +74,12 @@ fn load_settings(root: String) -> Result<SettingsSnapshot, CommandError> {
 
 #[tauri::command]
 #[allow(clippy::needless_pass_by_value)] // Tauri's command extractor requires an owned handle.
-fn apply_settings(app: AppHandle, request: ApplyRequest) -> Result<SettingsSnapshot, CommandError> {
+fn apply_settings(
+    app: AppHandle,
+    manager: State<'_, LaunchManager>,
+    request: ApplyRequest,
+) -> Result<SettingsSnapshot, CommandError> {
+    ensure_not_launching(&manager)?;
     let backups = backup_directory(&app)?;
     apply_lmb_changes(
         &PathBuf::from(request.root),
@@ -89,8 +94,10 @@ fn apply_settings(app: AppHandle, request: ApplyRequest) -> Result<SettingsSnaps
 #[allow(clippy::needless_pass_by_value)] // Tauri's command extractor requires an owned handle.
 fn reset_hdr_overrides(
     app: AppHandle,
+    manager: State<'_, LaunchManager>,
     request: ResetHdrRequest,
 ) -> Result<SettingsSnapshot, CommandError> {
+    ensure_not_launching(&manager)?;
     let backups = backup_directory(&app)?;
     reset_lmb_hdr_overrides(
         &PathBuf::from(request.root),
@@ -98,6 +105,17 @@ fn reset_hdr_overrides(
         &backups,
     )
     .map_err(CommandError::from)
+}
+
+fn ensure_not_launching(manager: &LaunchManager) -> Result<(), CommandError> {
+    if manager.is_running() {
+        Err(CommandError::new(
+            "launchInProgress",
+            "LMB is starting or running. Settings remain read-only until that launch ends.",
+        ))
+    } else {
+        Ok(())
+    }
 }
 
 #[tauri::command]
@@ -185,5 +203,14 @@ mod tests {
         let info = app_info();
         assert_eq!(info.name, "Sobia");
         assert_eq!(info.version, env!("CARGO_PKG_VERSION"));
+    }
+
+    #[test]
+    fn settings_writes_are_blocked_while_a_managed_launch_is_running() {
+        let manager = LaunchManager::default();
+        assert!(ensure_not_launching(&manager).is_ok());
+        manager.begin("C:\\fixture").unwrap();
+        let error = ensure_not_launching(&manager).unwrap_err();
+        assert_eq!(error.code, "launchInProgress");
     }
 }

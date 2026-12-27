@@ -3,7 +3,7 @@ use std::fs::{self, File};
 use std::io::{Read, Seek, SeekFrom};
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
-use std::sync::{Arc, Mutex, PoisonError};
+use std::sync::{Arc, Mutex, PoisonError, mpsc};
 use std::time::SystemTime;
 
 use serde::Serialize;
@@ -51,7 +51,12 @@ impl LaunchManager {
             .clone()
     }
 
-    fn begin(&self, root: &str) -> Result<(), ()> {
+    #[must_use]
+    pub fn is_running(&self) -> bool {
+        self.status().phase == "running"
+    }
+
+    pub(crate) fn begin(&self, root: &str) -> Result<(), ()> {
         let mut state = self.state.lock().unwrap_or_else(PoisonError::into_inner);
         if state.phase == "running" {
             return Err(());
@@ -112,59 +117,62 @@ pub fn start(manager: &LaunchManager, root: &str) -> Result<LaunchStatus, Launch
         .begin(&plan.cwd)
         .map_err(|()| LaunchStartError::AlreadyRunning)?;
 
-    match spawn(&plan) {
-        Ok(mut child) => {
-            let waiting = manager.clone();
-            let watcher = std::thread::Builder::new()
-                .name("sobia-lmb-wait".into())
-                .spawn(move || {
-                    let outcome = child.wait();
-                    match outcome {
-                        Ok(status) if status.success() => {
-                            waiting.record_exit(status.code(), None);
-                        }
-                        Ok(status) => {
-                            let code = status.code();
-                            let message = code.map_or_else(
-                                || "LMB closed without a normal exit code. Check the launch log."
-                                    .to_owned(),
-                                |code| {
-                                    format!(
-                                        "LMB exited with code {code}. Check the launch log for the cause."
-                                    )
-                                },
-                            );
-                            waiting.record_exit(code, Some(message));
-                        }
-                        Err(error) => {
-                            waiting.record_exit(
-                                None,
-                                Some(format!("Sobia lost track of the LMB process: {error}")),
-                            );
-                        }
-                    }
-                });
-            match watcher {
-                Ok(_) => Ok(manager.status()),
-                Err(error) => {
-                    // The child handle moved into the failed thread closure;
-                    // the OS process is still valid, but without a waiter its
-                    // state cannot be reported honestly. Mark the launch as
-                    // failed and keep the diagnostic specific.
-                    manager.fail_before_start(format!(
-                        "Sobia could not start its process watcher: {error}"
-                    ));
-                    Err(LaunchStartError::Spawn(format!(
-                        "Sobia could not start its process watcher: {error}"
-                    )))
-                }
-            }
-        }
+    // Create the waiter before the child. If thread creation fails there is no
+    // orphaned launcher process; if spawning the launcher fails, dropping the
+    // sender lets the waiter exit cleanly.
+    let (child_tx, child_rx) = mpsc::channel::<std::process::Child>();
+    let waiting = manager.clone();
+    if let Err(error) = std::thread::Builder::new()
+        .name("sobia-lmb-wait".into())
+        .spawn(move || {
+            let Ok(mut child) = child_rx.recv() else {
+                return;
+            };
+            record_exit(&waiting, child.wait());
+        })
+    {
+        let message = format!("Sobia could not start its process watcher: {error}");
+        manager.fail_before_start(message.clone());
+        return Err(LaunchStartError::Spawn(message));
+    }
+
+    let child = match spawn(&plan) {
+        Ok(child) => child,
         Err(error) => {
             let message = format!("Sobia could not start LMB's headless launcher: {error}");
             manager.fail_before_start(message.clone());
-            Err(LaunchStartError::Spawn(message))
+            return Err(LaunchStartError::Spawn(message));
         }
+    };
+    if let Err(returned) = child_tx.send(child) {
+        // The waiter disappeared before accepting the child. Never leave a
+        // live launcher untracked; reclaim and stop it before reporting.
+        let mut child = returned.0;
+        let _ = child.kill();
+        let _ = child.wait();
+        let message =
+            "Sobia's launch watcher stopped unexpectedly; LMB was not left running.".to_owned();
+        manager.fail_before_start(message.clone());
+        return Err(LaunchStartError::Spawn(message));
+    }
+    Ok(manager.status())
+}
+
+fn record_exit(manager: &LaunchManager, outcome: std::io::Result<std::process::ExitStatus>) {
+    match outcome {
+        Ok(status) if status.success() => manager.record_exit(status.code(), None),
+        Ok(status) => {
+            let code = status.code();
+            let message = code.map_or_else(
+                || "LMB closed without a normal exit code. Check the launch log.".to_owned(),
+                |code| format!("LMB exited with code {code}. Check the launch log for the cause."),
+            );
+            manager.record_exit(code, Some(message));
+        }
+        Err(error) => manager.record_exit(
+            None,
+            Some(format!("Sobia lost track of the LMB process: {error}")),
+        ),
     }
 }
 
