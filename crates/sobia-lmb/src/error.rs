@@ -53,6 +53,12 @@ pub enum SobiaError {
     #[error("Sobia does not know a writable setting named '{setting}'.")]
     UnknownSetting { setting: String },
 
+    #[error("Sobia could not find an LMB profile named '{profile}'.")]
+    ProfileNotFound { profile: String },
+
+    #[error("This is not a usable LMB profile: {reason}")]
+    InvalidProfile { reason: String },
+
     #[error("The value for '{setting}' is not valid: {message}")]
     InvalidValue { setting: String, message: String },
 
@@ -93,6 +99,8 @@ impl SobiaError {
             Self::StaleRevision { .. } => "staleRevision",
             Self::NoChanges => "noChanges",
             Self::UnknownSetting { .. } => "unknownSetting",
+            Self::ProfileNotFound { .. } => "profileNotFound",
+            Self::InvalidProfile { .. } => "invalidProfile",
             Self::InvalidValue { .. } => "invalidValue",
             Self::DuplicateChange { .. } => "duplicateChange",
             Self::AtomicReplaceFailed { .. } => "atomicReplaceFailed",

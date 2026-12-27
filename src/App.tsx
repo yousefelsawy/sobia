@@ -8,17 +8,21 @@ import { InsightPanel } from "./components/InsightPanel";
 import { LaunchFailure } from "./components/LaunchFailure";
 import { OverviewPage } from "./components/OverviewPage";
 import { PlayBar } from "./components/PlayBar";
+import { ProfilesPage } from "./components/ProfilesPage";
 import { SearchPalette } from "./components/SearchPalette";
 import { SettingsPageView, type FocusRequest } from "./components/SettingsPageView";
 import { TopBar } from "./components/TopBar";
 import { WelcomeScreen } from "./components/WelcomeScreen";
 import { errorCode, errorMessage, getDefaultBridge, type Bridge } from "./lib/bridge";
+import { BUILTIN_PROFILE_DEFINITIONS } from "./lib/profiles";
+import { useAppZoom } from "./lib/useAppZoom";
 import { settingByPath } from "./lib/types";
 import type {
   HdrDisplayInfo,
   JsonValue,
   LaunchLogExcerpt,
   LaunchStatus,
+  ProfileFileSelection,
   SettingChange,
   SettingsSnapshot,
   SettingView,
@@ -110,6 +114,7 @@ function settingIdFromPath(path: string[]): string | null {
 
 export default function App({ bridge = defaultBridge }: AppProps) {
   const theme = useTheme();
+  const appZoom = useAppZoom();
   const [reducedMotion, setReducedMotionState] = useState<boolean | null>(() =>
     loadReducedMotion(),
   );
@@ -128,6 +133,7 @@ export default function App({ bridge = defaultBridge }: AppProps) {
   const [launchError, setLaunchError] = useState<string | null>(null);
   const [launchLog, setLaunchLog] = useState<LaunchLogExcerpt | null>(null);
   const [launchLogLoading, setLaunchLogLoading] = useState(false);
+  const [profileWorking, setProfileWorking] = useState<string | null>(null);
   const [displayPeak, setDisplayPeak] = useState<HdrDisplayInfo | null>(null);
   const [detectingPeak, setDetectingPeak] = useState(false);
   const [peakError, setPeakError] = useState<string | null>(null);
@@ -656,6 +662,136 @@ export default function App({ bridge = defaultBridge }: AppProps) {
     });
   };
 
+  const applyBuiltinProfileById = async (profileId: string) => {
+    if (!snapshot || busy || launching || profileWorking) return;
+    const current = snapshot;
+    const profile = BUILTIN_PROFILE_DEFINITIONS.find((candidate) => candidate.id === profileId);
+    setBusy(true);
+    setProfileWorking(`Applying ${profile?.name ?? "LMB"} profile and saving a backup…`);
+    try {
+      const next = await bridge.applyBuiltinProfile({
+        root: current.install.root,
+        expectedRevision: current.revision,
+        profileId,
+      });
+      setSnapshot(next);
+      notify("success", `${profile?.name ?? "LMB"} profile applied`);
+    } catch (error) {
+      const code = errorCode(error);
+      if (code === "staleRevision" || code === "locked") {
+        try {
+          setSnapshot(await bridge.loadSettings(current.install.root));
+        } catch {
+          // Keep the original error as the useful message.
+        }
+      }
+      notify("error", errorMessage(error));
+    } finally {
+      setProfileWorking(null);
+      setBusy(false);
+    }
+  };
+
+  const requestApplyProfile = (profileId: string) => {
+    if (!snapshot || busy || launching || profileWorking) return;
+    const profile = BUILTIN_PROFILE_DEFINITIONS.find((candidate) => candidate.id === profileId);
+    if (!profile) return;
+    setConfirm({
+      title: `Apply the ${profile.name} profile?`,
+      message:
+        "This replaces LMB's graphics-quality and raw-block tuning with the selected built-in preset. HDR targets, controls, paths and other personal settings stay as they are. Sobia saves a backup first.",
+      confirmLabel: `Apply ${profile.name}`,
+      onConfirm: () => {
+        setConfirm(null);
+        void applyBuiltinProfileById(profile.id);
+      },
+    });
+  };
+
+  const exportCurrentProfile = async () => {
+    if (!snapshot || busy || launching || profileWorking) return;
+    const current = snapshot;
+    setBusy(true);
+    setProfileWorking("Preparing a portable profile export…");
+    try {
+      const destination = await bridge.saveProfileExport(current.install.root);
+      if (destination) {
+        notify(
+          "success",
+          bridge.mode === "demo"
+            ? `Preview export would be named ${destination}`
+            : `Profile exported to ${destination}`,
+        );
+      }
+    } catch (error) {
+      notify("error", errorMessage(error));
+    } finally {
+      setProfileWorking(null);
+      setBusy(false);
+    }
+  };
+
+  const applyImportedProfileContents = async (selection: ProfileFileSelection) => {
+    if (!snapshot || busy || launching || profileWorking) return;
+    const current = snapshot;
+    setBusy(true);
+    setProfileWorking(`Importing ${selection.name} and saving a backup…`);
+    try {
+      const next = await bridge.applyImportedProfile({
+        root: current.install.root,
+        expectedRevision: current.revision,
+        contents: selection.contents,
+      });
+      setSnapshot(next);
+      notify("success", `Imported profile “${selection.name}” applied`);
+    } catch (error) {
+      const code = errorCode(error);
+      if (code === "staleRevision" || code === "locked") {
+        try {
+          setSnapshot(await bridge.loadSettings(current.install.root));
+        } catch {
+          // Keep the original error as the useful message.
+        }
+      }
+      notify("error", errorMessage(error));
+    } finally {
+      setProfileWorking(null);
+      setBusy(false);
+    }
+  };
+
+  const importProfile = async () => {
+    if (!snapshot || busy || launching || profileWorking) return;
+    setBusy(true);
+    setProfileWorking("Reading a profile file…");
+    try {
+      const selection = await bridge.pickProfileFile();
+      if (!selection) return;
+      setBusy(false);
+      setProfileWorking(null);
+      const ignored = selection.strippedKeys.length;
+      setConfirm({
+        title: `Import “${selection.name}”?`,
+        message:
+          `This applies ${selection.settingCount} portable setting${selection.settingCount === 1 ? "" : "s"} from the profile file.` +
+          (ignored > 0
+            ? ` ${ignored} machine-specific or unsupported value${ignored === 1 ? " is" : "s are"} left out.`
+            : "") +
+          " Values present in the file replace the matching current settings, including portable display/HDR or control values if the file contains them. Paths and unsupported fields are left out. Sobia saves a backup first.",
+        confirmLabel: "Import and apply",
+        onConfirm: () => {
+          setConfirm(null);
+          void applyImportedProfileContents(selection);
+        },
+      });
+    } catch (error) {
+      notify("error", errorMessage(error));
+    } finally {
+      setProfileWorking(null);
+      setBusy(false);
+    }
+  };
+
   const undoLast = () => {
     if (!toast?.undo || toast.undo.length === 0 || busy || launching) return;
     const changes = toast.undo;
@@ -707,11 +843,17 @@ export default function App({ bridge = defaultBridge }: AppProps) {
         pages={snapshot.pages}
         view={view}
         changedCount={snapshot.changedCount}
+        zoomPercent={appZoom.percent}
+        canZoomIn={appZoom.canZoomIn}
+        canZoomOut={appZoom.canZoomOut}
+        onZoomIn={appZoom.zoomIn}
+        onZoomOut={appZoom.zoomOut}
+        onZoomReset={appZoom.resetZoom}
         onNavigate={navigate}
         onSearch={() => setSearchOpen(true)}
       />
 
-      <div className="workspace">
+      <div className={`workspace${view === "profiles" ? " workspace--profiles" : ""}`}>
         <main className="content-scroll" ref={contentRef} id="main-content">
           {launchError && (
             <LaunchFailure
@@ -729,6 +871,16 @@ export default function App({ bridge = defaultBridge }: AppProps) {
               busy={disabled}
               onNavigate={navigate}
               onChangeFolder={() => void chooseFolder()}
+            />
+          )}
+          {view === "profiles" && (
+            <ProfilesPage
+              snapshot={snapshot}
+              disabled={disabled}
+              working={profileWorking}
+              onApply={requestApplyProfile}
+              onImport={() => void importProfile()}
+              onExport={() => void exportCurrentProfile()}
             />
           )}
           {view === "changed" && (
@@ -766,16 +918,18 @@ export default function App({ bridge = defaultBridge }: AppProps) {
             />
           )}
         </main>
-        <div className="insight-column">
-          <InsightPanel
-            snapshot={snapshot}
-            view={view}
-            page={page}
-            activeSetting={activeSetting}
-            busy={disabled}
-            onRevertSetting={(setting) => requestRevert([setting], setting.label)}
-          />
-        </div>
+        {view !== "profiles" && (
+          <div className="insight-column">
+            <InsightPanel
+              snapshot={snapshot}
+              view={view}
+              page={page}
+              activeSetting={activeSetting}
+              busy={disabled}
+              onRevertSetting={(setting) => requestRevert([setting], setting.label)}
+            />
+          </div>
+        )}
       </div>
 
       <PlayBar

@@ -1,8 +1,7 @@
 # Larp More Better upstream snapshot
 
 This directory contains a small snapshot of the pure Rust settings contract
-from Larp More Better, with one documented metadata modification described
-below. It is used by Sobia's adapter for LMB's document parser, registry
+from Larp More Better. It is used by Sobia's adapter for LMB's document parser, registry
 metadata, built-in preset definitions, and regression tests. No LMB runtime
 code or binaries are vendored.
 
@@ -14,14 +13,11 @@ code or binaries are vendored.
 - Source path: `launcher/crates/larp-settings-core/`
 - License: GPL-3.0-or-later (see `LICENSE` in that crate and the repository root)
 - Captured: 2026-12-27
-- Local modifications: (1) one choice token in `registry.rs` that referred to
-  a discontinued community launcher preset was removed from the accepted
-  option list. Existing stored values are still treated as opaque strings,
-  displayed with a generic fallback label rather than the retired name, and
-  preserved when other settings change. (2) `src/pipeline.rs`,
-  `src/presets.rs`, and `tests/contracts.rs` differ only in `rustfmt`
-  formatting from the v0.9.1 snapshot. `Cargo.toml` is unchanged. This
-  provenance note and the upstream license copy were added.
+- Local modifications: `src/pipeline.rs`, `src/presets.rs`, and
+  `tests/contracts.rs` differ only in `rustfmt` formatting from the v0.9.1
+  snapshot. `Cargo.toml` is unchanged. `registry.rs` now matches upstream,
+  including LMB's real `vodka` choice for `controls.preset` ("Keyboard and
+  mouse preset"). This provenance note and the upstream license copy were added.
 
 The crate is intentionally excluded from the root Cargo workspace so that
 `cargo fmt`/`clippy` do not alter or lint third-party code. Sobia depends on it

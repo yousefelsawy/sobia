@@ -23,6 +23,7 @@ interface HdrStudioProps {
   peakError: string | null;
   disabled: boolean;
   selectedSettingId: string | null;
+  spotlightSettingId?: string | null;
   onInspect: (setting: SettingView) => void;
   onChange: (setting: SettingView, value: JsonValue) => void;
   onReset: () => void;
@@ -40,6 +41,7 @@ export function HdrStudio({
   peakError,
   disabled,
   selectedSettingId,
+  spotlightSettingId = null,
   onInspect,
   onChange,
   onReset,
@@ -87,6 +89,7 @@ export function HdrStudio({
             peakError={peakError}
             disabled={disabled}
             selected={selectedSettingId === setting.id}
+            spotlight={spotlightSettingId === setting.id}
             onInspect={onInspect}
             onChange={onChange}
             onRefreshPeak={onRefreshPeak}
@@ -125,6 +128,7 @@ interface HdrLaneProps {
   peakError: string | null;
   disabled: boolean;
   selected: boolean;
+  spotlight: boolean;
   onInspect: (setting: SettingView) => void;
   onChange: (setting: SettingView, value: JsonValue) => void;
   onRefreshPeak: () => void;
@@ -139,6 +143,7 @@ function HdrLane({
   peakError,
   disabled,
   selected,
+  spotlight,
   onInspect,
   onChange,
   onRefreshPeak,
@@ -179,7 +184,7 @@ function HdrLane({
 
   return (
     <article
-      className={`hdr-lane${selected ? " is-selected" : ""}${pinned ? " is-pinned" : ""}`}
+      className={`hdr-lane${selected ? " is-selected" : ""}${pinned ? " is-pinned" : ""}${spotlight ? " is-spotlight" : ""}`}
       data-setting-id={setting.id}
       onMouseEnter={() => onInspect(setting)}
       onFocusCapture={() => onInspect(setting)}

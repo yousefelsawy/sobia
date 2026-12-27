@@ -202,7 +202,7 @@ fn canonical_default(def: &SettingDef) -> &'static str {
 /// It covers the console, present quality values with canonical defaults, and
 /// the raw block. The launcher writes the hex digest to
 /// `meta.launcher_preset_settings` when a built-in preset is applied.
-fn settings_fingerprint(doc: &LmbDoc) -> String {
+pub(crate) fn settings_fingerprint(doc: &LmbDoc) -> String {
     let console = doc
         .get("meta", "console")
         .and_then(LmbValue::scalar_text)
@@ -1670,7 +1670,7 @@ mod tests {
     }
 
     #[test]
-    fn control_preset_options_are_limited_to_the_supported_neutral_choices() {
+    fn control_preset_options_match_lmbs_real_choices_including_vodka() {
         let doc = LmbDoc::new();
         let (pages, _, _, _) = build_pages(&doc, true);
         let view = pages
@@ -1684,6 +1684,6 @@ mod tests {
             .iter()
             .map(|option| option.value.as_str())
             .collect();
-        assert_eq!(values, ["default", "classic", "custom"]);
+        assert_eq!(values, ["default", "classic", "vodka", "custom"]);
     }
 }

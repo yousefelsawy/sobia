@@ -45,6 +45,10 @@ test("overview and primary pages render without page-level horizontal overflow",
   await page.getByRole("button", { name: "Appearance and colors" }).click();
   await expect(page.getByRole("heading", { name: "Make Sobia feel like yours." })).toBeVisible();
   await page.screenshot({ path: resolve(shots, "appearance-1440.png") });
+
+  await nav.getByRole("button", { name: "Profiles" }).click();
+  await expect(page.getByRole("heading", { name: "Start from a proven setup." })).toBeVisible();
+  await page.screenshot({ path: resolve(shots, "profiles-1440.png") });
 });
 
 test("compact desktop width keeps the page usable", async ({ page }) => {
@@ -61,4 +65,40 @@ test("compact desktop width keeps the page usable", async ({ page }) => {
       () => document.documentElement.scrollWidth > document.documentElement.clientWidth,
     ),
   ).toBe(false);
+  const bounds = await page.evaluate(() => {
+    const viewport = window.innerWidth;
+    const right = (selector: string) =>
+      document.querySelector(selector)?.getBoundingClientRect().right ?? Infinity;
+    return {
+      topbar: right(".topbar") <= viewport + 0.5,
+      playbar: right(".playbar") <= viewport + 0.5,
+      playButton: right(".play-button") <= viewport + 0.5,
+      zoom: getComputedStyle(document.documentElement).zoom,
+    };
+  });
+  expect(bounds).toEqual({ topbar: true, playbar: true, playButton: true, zoom: "1.15" });
+});
+
+test("profiles can be applied and search presents a rounded field", async ({ page }) => {
+  const nav = page.getByRole("navigation", { name: "LMB settings" });
+  await nav.getByRole("button", { name: "Profiles" }).click();
+  const card = page.getByRole("article", { name: "Xbox Series X" });
+  await card.getByRole("button", { name: "Apply Xbox Series X" }).click();
+  const dialog = page.getByRole("alertdialog");
+  await expect(dialog).toContainText("HDR targets, controls, paths and other personal settings");
+  await dialog.getByRole("button", { name: "Apply Xbox Series X" }).click();
+  await expect(page.getByText("Xbox Series X profile applied")).toBeVisible();
+  await expect(page.getByRole("article", { name: "Xbox Series X" })).toContainText("CURRENT");
+  await page.screenshot({ path: resolve(shots, "profiles-applied-1440.png") });
+
+  await page.getByRole("button", { name: "Search settings" }).click();
+  const input = page.getByRole("searchbox", { name: "Search settings" });
+  await input.fill("shadow");
+  await expect(page.getByRole("option").first()).toBeVisible();
+  expect(await input.evaluate((element) => getComputedStyle(element).borderRadius)).toBe("0px");
+  const rowRadius = await page
+    .locator(".search-input-row")
+    .evaluate((element) => Number.parseFloat(getComputedStyle(element).borderRadius));
+  expect(rowRadius).toBeGreaterThanOrEqual(14);
+  await page.screenshot({ path: resolve(shots, "search-1440.png") });
 });

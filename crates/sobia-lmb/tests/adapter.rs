@@ -5,7 +5,8 @@ use std::path::PathBuf;
 use serde_json::{Value, json};
 use sobia_lmb::{
     SUPPORTED_LMB_VERSION, SettingChange, SettingKind, SettingView, SettingsSnapshot, SobiaError,
-    apply_changes, inspect_install, load_snapshot, reset_hdr_overrides,
+    apply_builtin_profile, apply_changes, apply_imported_profile, export_profile, inspect_install,
+    load_snapshot, preview_imported_profile, reset_hdr_overrides,
 };
 use tempfile::TempDir;
 
@@ -669,6 +670,133 @@ fn preset_identity_requires_lmbs_current_settings_fingerprint() {
     let snapshot = load_snapshot(unstamped.path()).unwrap();
     assert_eq!(snapshot.baseline.preset_name, "PS5 Pro (unverified stamp)");
     assert!(snapshot.baseline.summary.contains("reference"));
+}
+
+#[test]
+fn the_real_vodka_keyboard_and_mouse_choice_is_available_and_preserved() {
+    let config = "[meta]\nlauncher_preset = \"ps5_pro\"\n[controls]\npreset = \"vodka\"\n";
+    let directory = fixture(config, SUPPORTED_LMB_VERSION);
+    let snapshot = load_snapshot(directory.path()).unwrap();
+    let preset = setting(&snapshot, "controls.preset");
+    assert_eq!(preset.value, json!("vodka"));
+    assert!(preset.editable);
+    assert!(
+        preset
+            .options
+            .iter()
+            .any(|option| option.value == "vodka" && option.label == "Vodka")
+    );
+}
+
+#[test]
+fn builtin_profiles_apply_through_the_safe_transaction_and_preserve_personal_settings() {
+    let original = format!(
+        "{}\n[future]\nkeep = 'yes'\n",
+        include_str!("../../../fixtures/demo-lmb.toml")
+    );
+    let directory = fixture(&original, SUPPORTED_LMB_VERSION);
+    let before = load_snapshot(directory.path()).unwrap();
+    assert_eq!(before.baseline.preset_id.as_deref(), Some("ps5_pro"));
+    let hud_before = setting(&before, "hdr.hud-paper-white").value.clone();
+
+    let after = apply_builtin_profile(
+        directory.path(),
+        &before.revision,
+        "series_x",
+        &backups(&directory),
+    )
+    .unwrap();
+    assert!(after.editable);
+    assert_eq!(after.baseline.preset_id.as_deref(), Some("series_x"));
+    assert_eq!(after.baseline.preset_name, "Xbox Series X");
+    assert!(
+        after
+            .baseline
+            .summary
+            .contains("preset + LMB 0.9.1 defaults")
+    );
+    assert_eq!(
+        setting(&after, "hdr.hud-paper-white").value,
+        hud_before,
+        "profile application must not overwrite Sobia's personal startup HDR controls"
+    );
+    assert_eq!(setting(&after, "display.hdr_peak_nits").value, json!(1532));
+    let text = read_config(&directory);
+    assert!(text.starts_with("# Synthetic LMB 0.9.1 demo configuration"));
+    assert!(text.contains("[future]\nkeep = 'yes'"));
+    assert!(text.contains("launcher_preset = \"series_x\""));
+    assert_ne!(text, original);
+    let files: Vec<PathBuf> = fs::read_dir(backups(&directory))
+        .unwrap()
+        .map(|entry| entry.unwrap().path())
+        .collect();
+    assert_eq!(files.len(), 1);
+    assert_eq!(fs::read_to_string(&files[0]).unwrap(), original);
+}
+
+#[test]
+fn builtin_profiles_stamp_a_minimal_file_and_reject_unknown_names() {
+    let directory = fixture(BASE_CONFIG, SUPPORTED_LMB_VERSION);
+    let before = load_snapshot(directory.path()).unwrap();
+    assert!(before.baseline.preset_name.contains("unverified stamp"));
+    let after = apply_builtin_profile(
+        directory.path(),
+        &before.revision,
+        "ps5_pro",
+        &backups(&directory),
+    )
+    .unwrap();
+    assert!(after.editable);
+    assert_eq!(after.baseline.preset_id.as_deref(), Some("ps5_pro"));
+    assert_eq!(after.baseline.preset_name, "PS5 Pro");
+    let text = read_config(&directory);
+    assert!(text.contains("launcher_preset_settings = "));
+    assert!(text.contains("LARP_HDR_PAPER_WHITE = \"120\""));
+    let revision = after.revision;
+    let error = apply_builtin_profile(
+        directory.path(),
+        &revision,
+        "not_a_profile",
+        &backups(&directory),
+    )
+    .unwrap_err();
+    assert_eq!(error.code(), "profileNotFound");
+    assert_eq!(read_config(&directory), text);
+}
+
+#[test]
+fn modified_profiles_export_and_import_as_portable_toml() {
+    let demo = include_str!("../../../fixtures/demo-lmb.toml");
+    let directory = fixture(demo, SUPPORTED_LMB_VERSION);
+    let before = load_snapshot(directory.path()).unwrap();
+    let exported = export_profile(directory.path()).unwrap();
+    assert_eq!(exported.suggested_file_name, "ps5-pro-modified.toml");
+    assert!(exported.contents.contains("name = \"ps5_pro modified\""));
+    assert!(exported.contents.contains("[graphics]"));
+    assert!(!exported.contents.contains("LARP_HDR_PAPER_WHITE"));
+
+    let preview = preview_imported_profile(&exported.contents).unwrap();
+    assert_eq!(preview.name, "ps5_pro modified");
+    assert!(preview.setting_count > 20);
+    assert!(preview_imported_profile("not = [valid").is_err());
+    assert!(preview_imported_profile("[meta]\nname = 'Empty'\n").is_err());
+
+    let after = apply_imported_profile(
+        directory.path(),
+        &before.revision,
+        &exported.contents,
+        &backups(&directory),
+    )
+    .unwrap();
+    assert!(after.editable);
+    assert_eq!(after.baseline.preset_id, None);
+    let text = read_config(&directory);
+    assert!(text.contains("launcher_preset = \"ps5_pro modified\""));
+    assert!(text.contains("launcher_preset_settings = "));
+    // Exporting the imported profile keeps its name instead of stacking "modified".
+    let again = export_profile(directory.path()).unwrap();
+    assert_eq!(again.suggested_file_name, "ps5-pro-modified.toml");
+    assert!(again.contents.contains("name = \"ps5_pro modified\""));
 }
 
 #[test]

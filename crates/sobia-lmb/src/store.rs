@@ -4,16 +4,22 @@ use std::io::{self, Read, Write};
 use std::path::{Path, PathBuf};
 use std::time::{SystemTime, UNIX_EPOCH};
 
-use larp_settings_core::toml::LmbDoc;
+use larp_settings_core::presets::{self, BUILTIN_PRESETS, Preset};
+use larp_settings_core::registry::{PresetScope, RAW_BLOCK_REGISTRY, REGISTRY};
+use larp_settings_core::toml::{LmbDoc, LmbValue};
+use serde_json::Value;
 use sha2::{Digest, Sha256};
 
 use crate::catalog::{
-    FieldRef, HdrField, baseline_info, build_pages, field_for_path, normalize_input, storage_value,
+    FieldRef, HdrField, baseline_info, build_pages, field_for_path, lmb_to_json, normalize_input,
+    settings_fingerprint, storage_value,
 };
 use crate::discover::{CONFIG_FILE, inspect_install};
 use crate::document::EditableDocument;
 use crate::error::SobiaError;
-use crate::model::{InstallInfo, NoticeView, SettingChange, SettingsSnapshot};
+use crate::model::{
+    InstallInfo, NoticeView, ProfileExport, ProfileImportPreview, SettingChange, SettingsSnapshot,
+};
 
 pub const MAX_CONFIG_BYTES: u64 = 4 << 20;
 pub const LOCK_FILE: &str = ".launcher-start.lock";
@@ -121,9 +127,32 @@ pub fn apply_changes(
         }
     }
 
+    persist_document(
+        root,
+        backup_root,
+        install,
+        &original,
+        &original_text,
+        expected_revision,
+        &document,
+        lock,
+    )
+}
+
+#[allow(clippy::too_many_arguments)]
+fn persist_document(
+    root: &Path,
+    backup_root: &Path,
+    install: InstallInfo,
+    original: &[u8],
+    original_text: &str,
+    expected_revision: &str,
+    document: &EditableDocument,
+    lock: File,
+) -> Result<SettingsSnapshot, SobiaError> {
     let next_text = document.render();
     if next_text == original_text {
-        let snapshot = build_snapshot(install, &original_text, &original, false);
+        let snapshot = build_snapshot(install, original_text, original, false);
         drop(lock);
         return Ok(snapshot);
     }
@@ -131,7 +160,7 @@ pub fn apply_changes(
     let next_bytes = next_text.as_bytes();
     let next_revision = sha256_hex(next_bytes);
 
-    write_backup(backup_root, root, &original, expected_revision)?;
+    write_backup(backup_root, root, original, expected_revision)?;
     replace_file_atomically(&root.join(CONFIG_FILE), next_bytes)?;
 
     let config_path = root.join(CONFIG_FILE);
@@ -145,7 +174,7 @@ pub fn apply_changes(
     if let Err(reason) = verification {
         // A failed read does not prove the replacement is sound. Restore the
         // original bytes just as for a content mismatch before reporting.
-        let restored = replace_file_atomically(&config_path, &original);
+        let restored = replace_file_atomically(&config_path, original);
         drop(lock);
         return Err(match restored {
             Ok(()) => SobiaError::WriteVerificationFailed { reason },
@@ -177,6 +206,283 @@ pub fn reset_hdr_overrides(
         })
         .collect();
     apply_changes(root, expected_revision, &changes, backup_root)
+}
+
+pub const MAX_PROFILE_BYTES: usize = 2 << 20;
+
+fn profile_error(error: &presets::PresetError) -> SobiaError {
+    SobiaError::InvalidProfile {
+        reason: error.to_string(),
+    }
+}
+
+fn sanitized_profile_name(raw: &str) -> String {
+    let name: String = raw
+        .trim()
+        .chars()
+        .filter(|character| !character.is_control() && !matches!(character, '/' | '\\' | ':'))
+        .take(80)
+        .collect();
+    if name.trim().is_empty() {
+        "Imported preset".into()
+    } else {
+        name
+    }
+}
+
+/// Validate a portable LMB profile and summarize it without touching settings.
+pub fn preview_imported_profile(contents: &str) -> Result<ProfileImportPreview, SobiaError> {
+    if contents.len() > MAX_PROFILE_BYTES {
+        return Err(SobiaError::InvalidProfile {
+            reason: format!("the profile is larger than {MAX_PROFILE_BYTES} bytes."),
+        });
+    }
+    let imported = presets::import_preset(contents).map_err(|error| profile_error(&error))?;
+    let setting_count = REGISTRY
+        .iter()
+        .filter(|def| imported.preset.settings.get(def.section, def.key).is_some())
+        .count()
+        + RAW_BLOCK_REGISTRY
+            .iter()
+            .filter(|def| imported.preset.settings.get("raw_block", def.key).is_some())
+            .count();
+    Ok(ProfileImportPreview {
+        name: sanitized_profile_name(&imported.preset.name),
+        setting_count,
+        stripped_keys: imported.stripped_keys,
+    })
+}
+
+fn profile_stored_value(field: FieldRef, value: &LmbValue) -> Result<Value, SobiaError> {
+    let normalized = normalize_input(field, &lmb_to_json(value)).map_err(|message| {
+        SobiaError::InvalidProfile {
+            reason: format!("{}: {message}", field.id()),
+        }
+    })?;
+    storage_value(field, &normalized).map_err(|message| SobiaError::InvalidProfile {
+        reason: format!("{}: {message}", field.id()),
+    })
+}
+
+fn profile_operations(preset: &Preset) -> Result<Vec<(FieldRef, Option<Value>)>, SobiaError> {
+    let mut operations = Vec::new();
+    for def in REGISTRY
+        .iter()
+        .filter(|def| def.preset_scope == PresetScope::Quality)
+    {
+        if !preset.decides(def.section, def.key) {
+            continue;
+        }
+        let field = FieldRef::Registry(def);
+        let stored = preset
+            .settings
+            .get(def.section, def.key)
+            .map(|value| profile_stored_value(field, value))
+            .transpose()?;
+        operations.push((field, stored));
+    }
+    for def in RAW_BLOCK_REGISTRY {
+        if !preset.decides("raw_block", def.key) {
+            continue;
+        }
+        let field = FieldRef::Raw(def);
+        let stored = preset
+            .settings
+            .get("raw_block", def.key)
+            .map(|value| profile_stored_value(field, value))
+            .transpose()?;
+        operations.push((field, stored));
+    }
+    Ok(operations)
+}
+
+fn document_edit_error(error: &crate::document::EditError) -> SobiaError {
+    SobiaError::DocumentNotEditable {
+        reason: error.to_string(),
+    }
+}
+
+fn apply_profile_preset(
+    root: &Path,
+    expected_revision: &str,
+    preset: &Preset,
+    backup_root: &Path,
+) -> Result<SettingsSnapshot, SobiaError> {
+    let install = inspect_install(root);
+    if !install.supported {
+        return Err(SobiaError::ReadOnly {
+            reason: install
+                .read_only_reason
+                .unwrap_or_else(|| "this installation is not supported for editing".into()),
+        });
+    }
+    let lock = acquire_lock(&root.join(LOCK_FILE))?;
+    let original = read_config(root)?;
+    reject_if_stale(expected_revision, &original)?;
+    let original_text = decode_utf8(&original)?;
+    let (_, issues) = LmbDoc::parse_with_issues(&original_text);
+    if let Some(issue) = issues.first() {
+        return Err(SobiaError::DocumentNotEditable {
+            reason: format!(
+                "LMB's parser reported '{}' on line {}.",
+                issue.message, issue.line
+            ),
+        });
+    }
+    let mut document = EditableDocument::parse(&original_text).map_err(|error| {
+        SobiaError::DocumentNotEditable {
+            reason: format!("strict TOML parsing failed: {error}"),
+        }
+    })?;
+    for (field, stored) in profile_operations(preset)? {
+        let [section, key] = field.path();
+        if let Some(stored) = stored {
+            document
+                .set(&section, &key, &stored)
+                .map_err(|error| document_edit_error(&error))?;
+        } else {
+            document
+                .remove(&section, &key)
+                .map_err(|error| document_edit_error(&error))?;
+        }
+    }
+    if let Some(LmbValue::Str(console)) = preset.settings.get("meta", "console") {
+        document
+            .set("meta", "console", &Value::String(console.clone()))
+            .map_err(|error| document_edit_error(&error))?;
+    }
+    let intermediate = document.render();
+    let (parsed, issues) = LmbDoc::parse_with_issues(&intermediate);
+    if let Some(issue) = issues.first() {
+        return Err(SobiaError::InvalidProfile {
+            reason: format!(
+                "applying the profile produced '{}' on line {}.",
+                issue.message, issue.line
+            ),
+        });
+    }
+    let detected = presets::detect_active_preset(&parsed, &BUILTIN_PRESETS[..]);
+    if detected == "Custom" {
+        document
+            .remove("meta", "profile")
+            .map_err(|error| document_edit_error(&error))?;
+    } else {
+        document
+            .set("meta", "profile", &Value::String(detected.to_owned()))
+            .map_err(|error| document_edit_error(&error))?;
+    }
+    document
+        .set(
+            "meta",
+            "launcher_preset",
+            &Value::String(preset.name.clone()),
+        )
+        .map_err(|error| document_edit_error(&error))?;
+    document
+        .set(
+            "meta",
+            "launcher_preset_settings",
+            &Value::String(settings_fingerprint(&parsed)),
+        )
+        .map_err(|error| document_edit_error(&error))?;
+    persist_document(
+        root,
+        backup_root,
+        install,
+        &original,
+        &original_text,
+        expected_revision,
+        &document,
+        lock,
+    )
+}
+
+pub fn apply_builtin_profile(
+    root: &Path,
+    expected_revision: &str,
+    profile_id: &str,
+    backup_root: &Path,
+) -> Result<SettingsSnapshot, SobiaError> {
+    let preset = BUILTIN_PRESETS
+        .iter()
+        .find(|preset| preset.name == profile_id)
+        .ok_or_else(|| SobiaError::ProfileNotFound {
+            profile: profile_id.to_owned(),
+        })?;
+    apply_profile_preset(root, expected_revision, preset, backup_root)
+}
+
+pub fn apply_imported_profile(
+    root: &Path,
+    expected_revision: &str,
+    contents: &str,
+    backup_root: &Path,
+) -> Result<SettingsSnapshot, SobiaError> {
+    if contents.len() > MAX_PROFILE_BYTES {
+        return Err(SobiaError::InvalidProfile {
+            reason: format!("the profile is larger than {MAX_PROFILE_BYTES} bytes."),
+        });
+    }
+    let imported = presets::import_preset(contents).map_err(|error| profile_error(&error))?;
+    let mut preset = imported.preset;
+    preset.name = sanitized_profile_name(&preset.name);
+    apply_profile_preset(root, expected_revision, &preset, backup_root)
+}
+
+pub fn export_profile(root: &Path) -> Result<ProfileExport, SobiaError> {
+    let install = inspect_install(root);
+    if !install.supported {
+        return Err(SobiaError::ReadOnly {
+            reason: install
+                .read_only_reason
+                .unwrap_or_else(|| "this installation is not supported for exporting".into()),
+        });
+    }
+    let original = read_config(root)?;
+    let text = decode_utf8(&original)?;
+    let (document, issues) = LmbDoc::parse_with_issues(&text);
+    if let Some(issue) = issues.first() {
+        return Err(SobiaError::DocumentNotEditable {
+            reason: format!(
+                "LMB's parser reported '{}' on line {}.",
+                issue.message, issue.line
+            ),
+        });
+    }
+    let base = document
+        .get("meta", "launcher_preset")
+        .and_then(LmbValue::as_str)
+        .unwrap_or("Modified");
+    let raw_name = if base.to_ascii_lowercase().contains("modified") {
+        base.to_owned()
+    } else {
+        format!("{base} modified")
+    };
+    let name = sanitized_profile_name(&raw_name);
+    let contents = presets::export_preset(&document, &name);
+    let slug = name
+        .chars()
+        .map(|character| {
+            if character.is_ascii_alphanumeric() {
+                character.to_ascii_lowercase()
+            } else {
+                '-'
+            }
+        })
+        .collect::<String>()
+        .split('-')
+        .filter(|part| !part.is_empty())
+        .collect::<Vec<_>>()
+        .join("-");
+    let slug = if slug.is_empty() {
+        "sobia-profile".into()
+    } else {
+        slug.chars().take(60).collect::<String>()
+    };
+    Ok(ProfileExport {
+        suggested_file_name: format!("{slug}.toml"),
+        contents,
+    })
 }
 
 fn build_snapshot(

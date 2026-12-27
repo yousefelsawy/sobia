@@ -15,10 +15,12 @@ mod store;
 pub use discover::{SUPPORTED_LMB_VERSION, inspect_install, launch_plan};
 pub use error::SobiaError;
 pub use model::{
-    ApplyWhen, BaselineInfo, HdrSummary, InstallInfo, LaunchPlan, NoticeView, SettingChange,
-    SettingKind, SettingOption, SettingSection, SettingView, SettingsPage, SettingsSnapshot,
+    ApplyWhen, BaselineInfo, HdrSummary, InstallInfo, LaunchPlan, NoticeView, ProfileExport,
+    ProfileImportPreview, SettingChange, SettingKind, SettingOption, SettingSection, SettingView,
+    SettingsPage, SettingsSnapshot,
 };
 pub use store::{
-    LOCK_FILE, MAX_CONFIG_BYTES, apply_changes, describe_baseline, load_snapshot,
-    reset_hdr_overrides,
+    LOCK_FILE, MAX_CONFIG_BYTES, MAX_PROFILE_BYTES, apply_builtin_profile, apply_changes,
+    apply_imported_profile, describe_baseline, export_profile, load_snapshot,
+    preview_imported_profile, reset_hdr_overrides,
 };

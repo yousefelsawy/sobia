@@ -45,11 +45,12 @@ describe("Sobia themes", () => {
     expect(failing).toEqual([]);
   });
 
-  it("provides a near-black purple default", () => {
+  it("provides a near-black neutral default with a purple accent", () => {
     const theme = BUILTIN_THEMES[0]!;
     expect(theme.id).toBe("obsidian-amethyst");
     expect(theme.mode).toBe("dark");
-    expect(theme.colors.canvas).toBe("#08070d");
+    expect(theme.colors.canvas).toBe("#090a0f");
+    expect(theme.colors.surface).toBe("#12141c");
     expect(theme.colors.accent).toBe("#a98cfb");
   });
 
