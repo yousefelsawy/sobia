@@ -1,8 +1,8 @@
 # Architecture
 
-Status: Tauri shell, theme foundation, and pure LMB adapter are implemented;
-settings UI, HDR wiring, and launch flow are in progress on feature branches.
-This document is updated with every boundary change.
+Status: Tauri shell, theme foundation, pure LMB adapter, settings studio, and
+independent HDR controls are implemented. The official headless launch flow is
+the next slice. This document is updated with every boundary change.
 
 ## Goal
 
@@ -64,6 +64,12 @@ for:
 No generic command-execution, arbitrary URL, or whole-filesystem API is exposed.
 The capability manifest is minimal. Remote content is not loaded; CSP is
 restricted to the bundled application.
+
+The commands currently exposed are `app_info`, `load_settings`,
+`apply_settings`, and `reset_hdr_overrides`. Each settings command either takes
+the exact typed snapshot from `sobia-lmb` or maps its structured error into a
+stable `{ code, message }` object. The lock and backup directory are resolved
+server-side; the webview never chooses a backup path.
 
 ### LMB adapter (`crates/sobia-lmb/`)
 

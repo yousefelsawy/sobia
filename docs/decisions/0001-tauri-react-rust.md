@@ -26,3 +26,6 @@ commands. Do not add a generic shell plugin or remote web content.
   operations live in Rust and are tested independently.
 - CPU/GPU behavior of the webview still needs real-display validation,
   especially on a VRR monitor.
+- A synthetic demo bridge lets the same React application run in a normal
+  browser for fast visual review and Playwright screenshots without weakening
+  the native boundary.

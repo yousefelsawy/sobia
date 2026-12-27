@@ -66,6 +66,7 @@ Run these from the repository root:
 npm run typecheck
 npm run lint
 npm test
+npm run test:e2e
 npm run build
 npm run format
 cargo fmt --all -- --check
@@ -81,6 +82,12 @@ The adapter tests create isolated temporary install fixtures, including fake
 manifests and a stub launcher. They never point at a real LMB installation and
 never execute the stub. The lock test takes the real OS file lock on its
 fixture, proving that Sobia treats a held LMB start lock as read-only.
+
+Browser UI checks run against the Vite harness with the synthetic demo bridge
+in `src/demo/`. They use the installed Microsoft Edge through Playwright, check
+primary navigation and overflow at 1440×900 and 1080×760, and save screenshots
+under ignored `artifacts/screenshots/`. These are visual-regression review
+artifacts; they are not committed by default.
 
 ## Evidence standard
 
