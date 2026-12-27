@@ -1,0 +1,148 @@
+# Synthetic LMB 0.9.1 demo configuration for Sobia previews and tests.
+# Values model a typical PS5 Pro profile with the split HDR setup; no personal data.
+[meta]
+cache_epoch = "v090-1"
+console = "series-x"
+last_version = "0.9.1"
+launcher_preset = "ps5_pro"
+launcher_preset_settings = "49720cc37f354ded4e1e3ecda73938d73e8327c8bcbced2b395fafdec22ded56"
+profile = "ps5_pro"
+setup_done = true
+
+[display]
+hdr = true
+hdr_peak_nits = 1532
+hdr_tonemap = "psychov"
+
+[graphics]
+aniso_16 = true
+directional_shadow_quality = "high"
+dlss_preset = "m"
+fg_backend = "dlss_streamline"
+fg_multiplier = "3x"
+hair_tile_shadows = true
+latency_mode = "reflex"
+local_shadow_quality = "medium"
+low_memory = "auto"
+movies = "all"
+path_tracing = "full"
+rain_fix = true
+ray_reconstruction = true
+reflection_quality = "high"
+rr_mode = "quality"
+rt_gi_ultra = false
+rt_ultra = "crisp"
+sharpening = 0.3
+soft_shadows = "high"
+stream_budget = 0
+taa = "0"
+tree_tessellation = false
+ui_half = "default"
+upscaler = "dlss"
+upscaler_mode = "quality"
+volumetrics_quality = "high"
+vram_limit = "off"
+water_disturber_order = true
+water_quality = "high"
+weather_fix = true
+
+[controls]
+bindings_rev = 2
+first_person = true
+preset = "classic"
+
+[controls.bindings]
+aim_key = "Z"
+cancel = "BACKSPACE"
+confirm = "ENTER"
+cover = "Q"
+crouch = "SHIFT"
+dpad_down = "DOWN"
+dpad_left = "LEFT"
+dpad_right = "RIGHT"
+dpad_up = "UP, T"
+enter_vehicle = "F"
+flight_fire = "SPACE, NUM0"
+flight_gear = "G"
+flight_pitch_down = "W, NUM8"
+flight_pitch_up = "S, NUM5"
+flight_roll_left = "A, NUM4"
+flight_roll_right = "D, NUM6"
+flight_throttle_down = "NUMSUBTRACT"
+flight_throttle_up = "NUMADD"
+flight_yaw_left = "Q, NUM7"
+flight_yaw_right = "E, NUM9"
+focus = "CAPSLOCK"
+handbrake = "SPACE"
+headlights = "H"
+horn = "G"
+interact = "none"
+jump = "E"
+left_stick_drag = "MOUSE4"
+look_behind = "C"
+map = "none"
+menu = "ESC"
+move_down = "S"
+move_left = "A"
+move_right = "D"
+move_up = "W"
+partial_trigger = "ALT"
+pause = "P"
+radio_wheel = "Q"
+reload = "CTRL, BACKSPACE"
+right_stick_drag = "MOUSE5"
+right_stick_mouse = "none"
+shoot_key = "X"
+sprint = "SPACE"
+view = "V, M"
+walk = "G"
+weapon_wheel = "TAB"
+
+[ui]
+perf_overlay = "mini"
+
+[raw_block]
+async_compute_enabled = false
+bvh_quality = "ultra"
+damage_models_enabled = true
+decal_quality = "high"
+decoration_resolution_shift = "0"
+deepsurface_quality = "high"
+directional_screen_space_shadow_quality = "2"
+fur_display_quality = "high"
+global_illumination_quality = "high"
+hair_gpu_memory_budget = "high"
+hair_simulation_quality = "high"
+lighting_quality = "high"
+map_msaa = true
+max_tex_upgrades_per_frame = "20"
+mirror_quality = "high"
+particle_quality = "high"
+ped_max_texture_quality = "ultra"
+ped_prop_max_texture_quality = "ultra"
+pom_quality = "high"
+rt_directional_shadows = "low"
+rt_dynamic_shadows = true
+rt_lod_light_shadows = true
+shadow_alpha_shadow_quality = "high"
+shadow_alpha_tinted_shadows = true
+shadow_grass_shadows = "high"
+shadow_long_shadows = true
+shadow_particle_shadows = true
+subsurface_scatter_quality = "high"
+tessellation = "high"
+texture_quality = "high"
+texture_streaming_quality = "high"
+timecycle_quality = "medium"
+vehicle_hd_count = "2"
+vehicle_max_texture_quality = "ultra"
+volumetrics_lighting_quality = "medium"
+volumetrics_raymarch_resolution_unclamped = true
+vrs_enabled = false
+water_lighting_quality = "high"
+water_simulation_quality = "high"
+water_surface_wave_sim_quality = "high"
+weapon_max_texture_quality = "high"
+
+[overrides]
+LARP_HDR_PAPER_WHITE = "120"
