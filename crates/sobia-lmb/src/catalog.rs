@@ -49,7 +49,7 @@ impl HdrField {
     pub(crate) fn from_override_key(key: &str) -> Option<Self> {
         Self::ALL
             .into_iter()
-            .find(|field| field.override_key() == key)
+            .find(|field| field.override_key().eq_ignore_ascii_case(key.trim()))
     }
 
     fn label(self) -> &'static str {
@@ -71,13 +71,6 @@ impl HdrField {
             Self::Floor => {
                 "LMB's near-black cleanup, from 0 to 1. Zero leaves it off and is the safe baseline for a scene whose black floor should stay unaffected. It is a cleanup amount, not a nits value."
             }
-        }
-    }
-
-    pub(crate) fn baseline(self) -> Value {
-        match self {
-            Self::Hud | Self::Scene => json!(203),
-            Self::Floor => json!(0.0),
         }
     }
 
@@ -497,17 +490,37 @@ fn stored_number(doc: &LmbDoc, section: &str, key: &str) -> Option<i64> {
     lmb_i64(value)
 }
 
-fn stored_float(doc: &LmbDoc, section: &str, key: &str) -> Option<f64> {
-    let value = doc.get(section, key)?;
-    lmb_f64(value)
-}
-
 fn override_raw<'a>(doc: &'a LmbDoc, key: &str) -> Option<&'a LmbValue> {
-    doc.get("overrides", key)
+    // LMB normalizes environment names to uppercase in sorted-key order, so a
+    // later lowercase spelling wins. LmbDoc's table is also sorted; take the
+    // last case-insensitive match to report the effective value.
+    doc.section("overrides")
+        .filter(|(name, _)| name.trim().eq_ignore_ascii_case(key))
+        .map(|(_, value)| value)
+        .last()
 }
 
-fn hud_or_scene_fallback(doc: &LmbDoc) -> i64 {
-    stored_number(doc, "display", "hdr_paper_white").unwrap_or(203)
+fn coupled_paper_white(doc: &LmbDoc) -> Option<i64> {
+    stored_number(doc, "display", "hdr_paper_white").filter(|value| (80..=500).contains(value))
+}
+
+fn hud_fallback(doc: &LmbDoc) -> i64 {
+    // LMB's HUD paper white defaults to 150 only when the launcher has not
+    // emitted its coupled display.hdr_paper_white pair. The scene defaults to
+    // 203 in that case.
+    coupled_paper_white(doc).unwrap_or(150)
+}
+
+fn scene_fallback(doc: &LmbDoc) -> i64 {
+    coupled_paper_white(doc).unwrap_or(203)
+}
+
+fn stored_floor(doc: &LmbDoc) -> Option<f64> {
+    // LMB v0.9.1 keeps this non-canonical game key in [graphics.game]. The
+    // stored value is commonly a string such as "0.050".
+    doc.get("graphics.game", "hdr_black_floor")
+        .and_then(lmb_f64)
+        .filter(|value| value.is_finite() && (0.0..=1.0).contains(value))
 }
 
 pub(crate) fn value_for_field(field: FieldRef, doc: &LmbDoc) -> Value {
@@ -522,13 +535,13 @@ pub(crate) fn value_for_field(field: FieldRef, doc: &LmbDoc) -> Value {
         FieldRef::Hdr(hdr) => {
             let raw = override_raw(doc, hdr.override_key());
             match hdr {
-                HdrField::Hud | HdrField::Scene => raw
-                    .and_then(lmb_i64)
-                    .or_else(|| Some(hud_or_scene_fallback(doc)))
-                    .map_or(Value::Null, |value| json!(value)),
+                HdrField::Hud => json!(raw.and_then(lmb_i64).unwrap_or_else(|| hud_fallback(doc))),
+                HdrField::Scene => {
+                    json!(raw.and_then(lmb_i64).unwrap_or_else(|| scene_fallback(doc)))
+                }
                 HdrField::Floor => raw
                     .and_then(lmb_f64)
-                    .or_else(|| stored_float(doc, "display", "hdr_black_floor"))
+                    .or_else(|| stored_floor(doc))
                     .unwrap_or(0.0)
                     .into(),
             }
@@ -546,7 +559,7 @@ fn hdr_override_present(doc: &LmbDoc, field: HdrField) -> bool {
     }
 }
 
-pub(crate) fn baseline_for_field(field: FieldRef, preset: Option<&Preset>) -> Value {
+pub(crate) fn baseline_for_field(field: FieldRef, preset: Option<&Preset>, doc: &LmbDoc) -> Value {
     match field {
         FieldRef::Registry(def) => {
             if def.preset_scope == PresetScope::Quality
@@ -560,7 +573,11 @@ pub(crate) fn baseline_for_field(field: FieldRef, preset: Option<&Preset>) -> Va
         FieldRef::Raw(def) => preset
             .and_then(|preset| preset.settings.get("raw_block", def.key))
             .map_or(Value::Null, |value| normalize_raw_value(def, value)),
-        FieldRef::Hdr(hdr) => hdr.baseline(),
+        FieldRef::Hdr(hdr) => match hdr {
+            HdrField::Hud => json!(hud_fallback(doc)),
+            HdrField::Scene => json!(scene_fallback(doc)),
+            HdrField::Floor => json!(stored_floor(doc).unwrap_or(0.0)),
+        },
     }
 }
 
@@ -895,7 +912,7 @@ fn make_view(
     };
 
     let value = value_for_field(field, doc);
-    let baseline = baseline_for_field(field, preset);
+    let baseline = baseline_for_field(field, preset, doc);
     let modified = !values_equal(field, &value, &baseline);
     let description = match field {
         FieldRef::Registry(def) => description_for(def),
@@ -1364,7 +1381,7 @@ pub(crate) fn build_pages(
             // HDR output is intentionally placed before HDR behavior and screen.
             if page.id == "display" && section.id == "hdr-output" {
                 section.description = Some(
-                    "The three standard LMB HDR controls. The pinned HUD and scene values above are applied separately at startup.".into(),
+                "HDR output switches and tone mapping. Sobia's HDR studio above shows peak brightness plus the separate startup targets.".into(),
                 );
             }
             if page.id == "display" && section.id == "hdr-startup" {
@@ -1449,7 +1466,7 @@ fn build_hdr_summary(doc: &LmbDoc, pages: &[PageBuilder]) -> HdrSummary {
     let hud_paper_white = hdr_value(pages, HdrField::Hud.id())
         .as_u64()
         .and_then(|value| u32::try_from(value).ok())
-        .unwrap_or(203);
+        .unwrap_or(150);
     let scene_paper_white = hdr_value(pages, HdrField::Scene.id())
         .as_u64()
         .and_then(|value| u32::try_from(value).ok())
@@ -1461,8 +1478,7 @@ fn build_hdr_summary(doc: &LmbDoc, pages: &[PageBuilder]) -> HdrSummary {
     let scene_overridden = hdr_override_present(doc, HdrField::Scene);
     let black_floor_overridden = hdr_override_present(doc, HdrField::Floor);
     let overrides_active = hud_overridden || scene_overridden || black_floor_overridden;
-    let coupled_paper_white = stored_number(doc, "display", "hdr_paper_white")
-        .and_then(|value| u32::try_from(value).ok());
+    let coupled_paper_white = coupled_paper_white(doc).and_then(|value| u32::try_from(value).ok());
 
     let mut notes = Vec::new();
     if !enabled {
@@ -1474,20 +1490,23 @@ fn build_hdr_summary(doc: &LmbDoc, pages: &[PageBuilder]) -> HdrSummary {
         notes.push(format!(
             "Startup overrides are active: HUD {hud_paper_white} nits, scene {scene_paper_white} nits, black floor {black_floor:.3}. LMB reads these at the next launch."
         ));
+    } else if let Some(coupled) = coupled_paper_white {
+        notes.push(format!(
+            "No HDR startup overrides are set. LMB's coupled display.hdr_paper_white value of {coupled} nits applies to both HUD and scene; editing either luminance here pins explicit values."
+        ));
     } else {
         notes.push(format!(
-            "No HDR startup overrides are set. LMB is using its coupled fallback of {hud_paper_white} nits; editing either luminance here pins the values explicitly."
+            "No HDR startup overrides are set. LMB falls back to HUD {} nits and scene {} nits; Sobia uses explicit startup overrides when you edit them.",
+            hud_fallback(doc),
+            scene_fallback(doc)
         ));
     }
-    if let Some(coupled) = coupled_paper_white {
+    if overrides_active && let Some(coupled) = coupled_paper_white {
         notes.push(format!(
             "The coupled display.hdr_paper_white value is {coupled} nits. Sobia's startup overrides take priority at launch. Changing Paper White in F10 can still recouple HUD and scene for that session."
         ));
     } else {
         notes.push("Changing HDR Paper White in F10 can recouple HUD and scene for that session; Sobia's pinned startup values are restored at the next launch.".into());
-    }
-    if !matches!(tonemap.as_str(), "psychov") && black_floor != 0.0 {
-        notes.push("LMB's Psychov tone-mapping path is the one that applies the black-floor cleanup. Other tone mappers may ignore that value.".into());
     }
 
     HdrSummary {

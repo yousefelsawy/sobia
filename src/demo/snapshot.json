@@ -1309,7 +1309,7 @@
               "description": "Luminance target for LMB's HUD overlay in nits. Sobia pins this through the startup-only HUD override, so the HUD can be comfortable without changing the scene's paper white. This is a derived luminance value, not a monitor measurement.",
               "kind": "integer",
               "value": 120,
-              "baseline": 203,
+              "baseline": 150,
               "modified": true,
               "editable": true,
               "unit": "nits",
@@ -1364,7 +1364,7 @@
         {
           "id": "hdr-output",
           "title": "HDR output",
-          "description": "The three standard LMB HDR controls. The pinned HUD and scene values above are applied separately at startup.",
+          "description": "HDR output switches and tone mapping. Sobia's HDR studio above shows peak brightness plus the separate startup targets.",
           "settings": [
             {
               "id": "display.hdr",

@@ -125,7 +125,7 @@ fn builds_readable_pages_an_honest_baseline_and_the_hdr_split() {
     let scene = setting(&snapshot, "hdr.scene-paper-white");
     let floor = setting(&snapshot, "hdr.black-floor");
     assert_eq!(hud.value, json!(120));
-    assert_eq!(hud.baseline, json!(203));
+    assert_eq!(hud.baseline, json!(150));
     assert_eq!(hud.kind, SettingKind::Integer);
     assert_eq!(hud.unit.as_deref(), Some("nits"));
     assert!(hud.modified);
@@ -303,10 +303,143 @@ fn changing_hud_or_scene_keeps_the_other_luminance_and_black_floor_untouched() {
     assert!(!text.contains("LARP_HDR_PAPER_WHITE"));
     assert!(!text.contains("LARP_HDR_GAME_NITS"));
     assert!(!text.contains("LARP_HDR_FLARE"));
-    assert_eq!(reset.hdr.hud_paper_white, 203);
+    assert_eq!(reset.hdr.hud_paper_white, 150);
     assert_eq!(reset.hdr.scene_paper_white, 203);
     assert_eq!(reset.hdr.black_floor, 0.0);
     assert!(!reset.hdr.overrides_active);
+}
+
+#[test]
+fn hdr_fallbacks_follow_upstream_hud_and_scene_defaults_and_coupled_value() {
+    let sparse = fixture("[display]\nhdr = true\n", SUPPORTED_LMB_VERSION);
+    let snapshot = load_snapshot(sparse.path()).unwrap();
+    let hud = setting(&snapshot, "hdr.hud-paper-white");
+    let scene = setting(&snapshot, "hdr.scene-paper-white");
+    assert_eq!(
+        (hud.value.clone(), hud.baseline.clone()),
+        (json!(150), json!(150))
+    );
+    assert_eq!(
+        (scene.value.clone(), scene.baseline.clone()),
+        (json!(203), json!(203))
+    );
+    assert!(!hud.modified);
+    assert!(!scene.modified);
+    assert_eq!(snapshot.hdr.hud_paper_white, 150);
+    assert_eq!(snapshot.hdr.scene_paper_white, 203);
+    assert!(
+        snapshot
+            .hdr
+            .notes
+            .iter()
+            .any(|note| note.contains("HUD 150 nits and scene 203 nits"))
+    );
+
+    let coupled = fixture(
+        "[display]\nhdr = true\nhdr_paper_white = 240\n",
+        SUPPORTED_LMB_VERSION,
+    );
+    let snapshot = load_snapshot(coupled.path()).unwrap();
+    let hud = setting(&snapshot, "hdr.hud-paper-white");
+    let scene = setting(&snapshot, "hdr.scene-paper-white");
+    assert_eq!(
+        (hud.value.clone(), hud.baseline.clone()),
+        (json!(240), json!(240))
+    );
+    assert_eq!(
+        (scene.value.clone(), scene.baseline.clone()),
+        (json!(240), json!(240))
+    );
+    assert!(!hud.modified);
+    assert!(!scene.modified);
+    assert_eq!(snapshot.hdr.coupled_paper_white, Some(240));
+    assert!(
+        snapshot
+            .hdr
+            .notes
+            .iter()
+            .any(|note| note.contains("coupled display.hdr_paper_white value of 240 nits"))
+    );
+}
+
+#[test]
+fn hdr_overrides_are_matched_case_insensitively_and_written_once() {
+    let directory = fixture(
+        "[display]\nhdr = true\n\n[overrides]\nlarp_hdr_paper_white = \"120\"\nLARP_HDR_GAME_NITS = \"190\"\n",
+        SUPPORTED_LMB_VERSION,
+    );
+    let before = load_snapshot(directory.path()).unwrap();
+    assert_eq!(before.hdr.hud_paper_white, 120);
+    assert_eq!(before.hdr.scene_paper_white, 190);
+    assert!(before.hdr.hud_overridden);
+    assert!(before.hdr.scene_overridden);
+    assert_eq!(setting(&before, "hdr.hud-paper-white").value, json!(120));
+    assert_eq!(setting(&before, "hdr.scene-paper-white").value, json!(190));
+
+    // Adding a lowercase duplicate must not create a second active spelling.
+    let duplicate = apply_changes(
+        directory.path(),
+        &before.revision,
+        &[
+            hdr_change("hud-paper-white", json!(130)),
+            change(&["overrides", "larp_hdr_paper_white"], json!("115")),
+        ],
+        &backups(&directory),
+    );
+    assert!(matches!(duplicate, Err(SobiaError::DuplicateChange { .. })));
+
+    let after = apply_changes(
+        directory.path(),
+        &before.revision,
+        &[hdr_change("hud-paper-white", json!(130))],
+        &backups(&directory),
+    )
+    .unwrap();
+    assert_eq!(after.hdr.hud_paper_white, 130);
+    assert_eq!(after.hdr.scene_paper_white, 190);
+    let text = read_config(&directory);
+    assert_eq!(
+        text.match_indices("LARP_HDR_PAPER_WHITE").count(),
+        1,
+        "expected one canonical spelling after update"
+    );
+    assert!(text.contains("LARP_HDR_PAPER_WHITE = \"130\""));
+    assert!(!text.contains("larp_hdr_paper_white"));
+
+    let reset =
+        reset_hdr_overrides(directory.path(), &after.revision, &backups(&directory)).unwrap();
+    let text = read_config(&directory);
+    assert!(!text.to_ascii_uppercase().contains("LARP_HDR_PAPER_WHITE"));
+    assert!(!text.to_ascii_uppercase().contains("LARP_HDR_GAME_NITS"));
+    assert_eq!(reset.hdr.hud_paper_white, 150);
+    assert_eq!(reset.hdr.scene_paper_white, 203);
+    assert!(!reset.hdr.overrides_active);
+}
+
+#[test]
+fn black_floor_reads_graphics_game_and_returns_to_that_value_after_reset() {
+    let directory = fixture(
+        "[display]\nhdr = true\n\n[overrides]\nLARP_HDR_FLARE = \"0.2\"\n\n[graphics.game]\nhdr_black_floor = \"0.050\"\n",
+        SUPPORTED_LMB_VERSION,
+    );
+    let before = load_snapshot(directory.path()).unwrap();
+    let floor = setting(&before, "hdr.black-floor");
+    assert_eq!(floor.value, json!(0.2));
+    assert_eq!(floor.baseline, json!(0.05));
+    assert!(floor.modified);
+    assert!(before.hdr.black_floor_overridden);
+    assert_eq!(before.hdr.black_floor, 0.2);
+
+    let reset =
+        reset_hdr_overrides(directory.path(), &before.revision, &backups(&directory)).unwrap();
+    let floor = setting(&reset, "hdr.black-floor");
+    assert_eq!(floor.value, json!(0.05));
+    assert_eq!(floor.baseline, json!(0.05));
+    assert!(!floor.modified);
+    assert!(!reset.hdr.black_floor_overridden);
+    assert_eq!(reset.hdr.black_floor, 0.05);
+    assert!(!read_config(&directory).contains("LARP_HDR_FLARE"));
+    assert!(read_config(&directory).contains("hdr_black_floor = \"0.050\""));
 }
 
 #[test]

@@ -102,6 +102,82 @@ impl EditableDocument {
         Ok(table.remove(key).is_some())
     }
 
+    /// Merge differently-cased spellings under one canonical key. LMB matches
+    /// environment-variable names case-insensitively, so a saved lowercase
+    /// spelling is still the same effective override as its uppercase form.
+    pub(crate) fn canonicalize_key(
+        &mut self,
+        section: &str,
+        canonical: &str,
+    ) -> Result<(), EditError> {
+        let Some(item) = self.document.as_table_mut().get_mut(section) else {
+            return Ok(());
+        };
+        let table = item
+            .as_table_mut()
+            .ok_or_else(|| EditError::NotATable(section.into()))?;
+        let matches = |key: &str| key.trim().eq_ignore_ascii_case(canonical);
+        if !table.contains_key(canonical) {
+            let winner = table
+                .iter()
+                .filter(|(key, _)| matches(key))
+                .map(|(key, _)| key.to_owned())
+                .last();
+            if let Some(winner) = winner {
+                let entry = table.remove(&winner).expect("chosen key exists");
+                if !matches!(entry, Item::Value(_)) {
+                    table.insert(&winner, entry);
+                    return Err(EditError::NotAValue(canonical.into()));
+                }
+                table.insert(canonical, entry);
+            }
+        } else if !matches!(table.get(canonical), Some(Item::Value(_))) {
+            return Err(EditError::NotAValue(canonical.into()));
+        }
+        let variants: Vec<String> = table
+            .iter()
+            .filter_map(|(key, item)| {
+                if key != canonical && matches(key) && matches!(item, Item::Value(_)) {
+                    Some(key.to_owned())
+                } else {
+                    None
+                }
+            })
+            .collect();
+        for variant in variants {
+            table.remove(&variant);
+        }
+        Ok(())
+    }
+
+    /// Remove every differently-cased spelling of a key. Used when the last
+    /// override is removed; a canonical spelling, if present, is also removed.
+    pub(crate) fn remove_key_ignoring_case(
+        &mut self,
+        section: &str,
+        key: &str,
+    ) -> Result<bool, EditError> {
+        let Some(item) = self.document.as_table_mut().get_mut(section) else {
+            return Ok(false);
+        };
+        let table = item
+            .as_table_mut()
+            .ok_or_else(|| EditError::NotATable(section.into()))?;
+        let keys: Vec<String> = table
+            .iter()
+            .filter(|(candidate, _)| candidate.trim().eq_ignore_ascii_case(key))
+            .map(|(candidate, _)| candidate.to_owned())
+            .collect();
+        let mut removed = false;
+        for candidate in keys {
+            if let Some(Item::Value(_)) = table.get(&candidate) {
+                table.remove(&candidate);
+                removed = true;
+            }
+        }
+        Ok(removed)
+    }
+
     pub(crate) fn render(&self) -> String {
         let normalized = self.document.to_string().replace("\r\n", "\n");
         let mut rendered = if self.crlf {

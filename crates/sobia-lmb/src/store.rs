@@ -8,7 +8,7 @@ use larp_settings_core::toml::LmbDoc;
 use sha2::{Digest, Sha256};
 
 use crate::catalog::{
-    HdrField, baseline_info, build_pages, field_for_path, normalize_input, storage_value,
+    FieldRef, HdrField, baseline_info, build_pages, field_for_path, normalize_input, storage_value,
 };
 use crate::discover::{CONFIG_FILE, inspect_install};
 use crate::document::EditableDocument;
@@ -72,43 +72,52 @@ pub fn apply_changes(
         }
     })?;
 
-    let mut seen: BTreeSet<Vec<String>> = BTreeSet::new();
+    let mut seen: BTreeSet<[String; 2]> = BTreeSet::new();
     for change in changes {
-        if !seen.insert(change.path.clone()) {
-            return Err(SobiaError::DuplicateChange {
-                setting: change.path.join("."),
-            });
-        }
         let field = field_for_path(&change.path).ok_or_else(|| SobiaError::UnknownSetting {
             setting: change.path.join("."),
         })?;
+        if !seen.insert(field.path()) {
+            return Err(SobiaError::DuplicateChange {
+                setting: field.id(),
+            });
+        }
         let [section, key] = field.path();
-        match &change.value {
-            Some(value) => {
-                let normalized =
-                    normalize_input(field, value).map_err(|message| SobiaError::InvalidValue {
-                        setting: field.id(),
-                        message,
-                    })?;
-                let stored = storage_value(field, &normalized).map_err(|message| {
-                    SobiaError::InvalidValue {
-                        setting: field.id(),
-                        message,
-                    }
+        if let Some(value) = &change.value {
+            let normalized =
+                normalize_input(field, value).map_err(|message| SobiaError::InvalidValue {
+                    setting: field.id(),
+                    message,
                 })?;
-                document.set(&section, &key, &stored).map_err(|error| {
+            let stored =
+                storage_value(field, &normalized).map_err(|message| SobiaError::InvalidValue {
+                    setting: field.id(),
+                    message,
+                })?;
+            if matches!(field, FieldRef::Hdr(_)) {
+                // A manually written lowercase override is still valid in
+                // LMB. Fold it into the canonical key before writing so no
+                // conflicting duplicate is left behind.
+                document.canonicalize_key(&section, &key).map_err(|error| {
                     SobiaError::DocumentNotEditable {
                         reason: error.to_string(),
                     }
                 })?;
             }
-            None => {
-                document.remove(&section, &key).map_err(|error| {
-                    SobiaError::DocumentNotEditable {
-                        reason: error.to_string(),
-                    }
-                })?;
-            }
+            document.set(&section, &key, &stored).map_err(|error| {
+                SobiaError::DocumentNotEditable {
+                    reason: error.to_string(),
+                }
+            })?;
+        } else {
+            let result = if matches!(field, FieldRef::Hdr(_)) {
+                document.remove_key_ignoring_case(&section, &key)
+            } else {
+                document.remove(&section, &key)
+            };
+            result.map_err(|error| SobiaError::DocumentNotEditable {
+                reason: error.to_string(),
+            })?;
         }
     }
 
