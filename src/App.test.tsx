@@ -82,7 +82,7 @@ describe("Sobia settings studio", () => {
     await user.keyboard("{Enter}");
 
     await waitFor(() => expect(hud).toHaveValue(136), { timeout: 3000 });
-    expect(document.activeElement).toBe(hud);
+    await waitFor(() => expect(hud).toHaveFocus());
     await waitFor(() => expect(screen.getByText("Saved · HUD paper white")).toBeVisible());
 
     await user.clear(hud);
