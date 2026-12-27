@@ -1,0 +1,15 @@
+#!/bin/sh
+# Sobia keeps main PR-only. Private GitHub plans cannot enforce rulesets, so this
+# local guard rejects any push that updates main directly. Do not bypass it.
+set -eu
+
+while IFS=' ' read -r local_ref local_sha remote_ref remote_sha; do
+  case "$remote_ref" in
+    refs/heads/main)
+      echo "Sobia: main is PR-only. Push a feature branch and open a pull request." >&2
+      exit 1
+      ;;
+  esac
+done
+
+exit 0

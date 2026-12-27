@@ -1,0 +1,45 @@
+# Dependencies and generated output
+node_modules/
+dist/
+coverage/
+target/
+src-tauri/target/
+.vite/
+*.tsbuildinfo
+
+# Environment and local configuration
+.env
+.env.*
+!.env.example
+*.local
+*.local.*
+
+# Local screenshots, recording, and test artifacts
+artifacts/
+test-results/
+playwright-report/
+blob-report/
+screenshots/local/
+
+# Editors and operating systems
+.vscode/
+.idea/
+*.swp
+*~
+.DS_Store
+Thumbs.db
+Desktop.ini
+
+# Logs and crash output
+*.log
+npm-debug.log*
+yarn-debug.log*
+pnpm-debug.log*
+
+# Rust and Tauri local output
+*.pdb
+src-tauri/gen/*/target/
+
+# Local-only working documents and agent notes
+docs/local/
+.local/
