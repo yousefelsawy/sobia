@@ -8,27 +8,29 @@ group headings, and one obvious Play action. Sobia uses that information
 architecture, paired with Sobia's own identity, marks, styling, and original
 copy. No third-party brand assets are reused.
 
-The default identity is **Obsidian Amethyst**: near-black violet surfaces,
-lavender type, and a restrained violet accent. It should be comfortable for
-long sessions in a dim room, not neon or high-glare.
+The default identity is **Obsidian Amethyst**: near-black neutral slate
+surfaces, crisp high-contrast type, and a restrained lavender accent. Keeping
+large surfaces nearly neutral avoids the muddy violet-on-violet tint that made
+small text harder to read. It should be comfortable for long sessions in a dim
+room, not neon or high-glare.
 
 ## Core tokens
 
 | Token | Default | Purpose |
 |---|---|---|
-| `--color-canvas` | `#08070d` | Window background |
-| `--color-surface` | `#100d18` | Main panels |
-| `--color-raised` | `#181322` | Cards, fields, selected rows |
-| `--color-hover` | `#221b30` | Hover/pressed highlight |
-| `--color-border` | `#2d253e` | Dividers and field borders |
-| `--color-border-strong` | `#473963` | Focused or emphasized containers |
-| `--color-text` | `#f4effc` | Headings and values |
-| `--color-text-secondary` | `#c4bad6` | Labels and descriptions |
-| `--color-text-muted` | `#9a8fb1` | Hints and metadata |
+| `--color-canvas` | `#090a0f` | Window background |
+| `--color-surface` | `#12141c` | Main panels |
+| `--color-raised` | `#1a1d27` | Cards, fields, selected rows |
+| `--color-hover` | `#252938` | Hover/pressed highlight |
+| `--color-border` | `#343948` | Dividers and field borders |
+| `--color-border-strong` | `#505872` | Focused or emphasized containers |
+| `--color-text` | `#f7f7fc` | Headings and values |
+| `--color-text-secondary` | `#d1d4e1` | Labels and descriptions |
+| `--color-text-muted` | `#a7acc0` | Hints and metadata |
 | `--color-accent` | `#a98cfb` | Primary actions and active indicators |
 | `--color-accent-strong` | `#c0a9ff` | Hover/selected accents |
 | `--color-accent-ink` | `#140c26` | Text on accent fills |
-| `--color-accent-soft` | `#2b2141` | Tonal chips and selected backgrounds |
+| `--color-accent-soft` | `#2c2742` | Tonal chips and selected backgrounds |
 | `--color-success` | `#7bdfb9` | Healthy/ready state |
 | `--color-warning` | `#efca83` | Caution or restart required |
 | `--color-danger` | `#ff92a3` | Errors and destructive actions |
@@ -47,18 +49,30 @@ primary/secondary text, accent ink, and focus/control contrast all pass.
   do not fetch fonts at runtime.
 - Headings: compact, slightly tight, confident; use uppercase sparingly for
   navigation and small eyebrow labels.
-- Body: 13–15 px interface text, generous line height. Values are tabular
-  where alignment matters.
+- Body: descriptions render at 12 px and control text at 13 px before page
+  zoom, with generous line height. The interface opens at **115% zoom** so
+  small rail metadata stays comfortable on high-resolution displays. Values
+  are tabular where alignment matters.
 - Monospace is reserved for file paths, numeric diagnostics, and raw values.
 
 ## Layout
 
-- Top application bar: Sobia wordmark, page navigation for Graphics,
-  Display & HDR, Controls, HUD & overlay, Launch, and Advanced; compact search
-  trigger, Changed badge, and appearance button.
+- Top application bar: Sobia wordmark, page navigation for Profiles, Graphics,
+  Display & HDR, Controls, HUD & overlay, Launch, and Advanced; a visible
+  zoom control, compact search trigger, Changed badge, and appearance button.
+  Zoom supports Ctrl + mouse wheel, Ctrl + `+`/`-`, and Ctrl + `0` to reset.
+  Native desktop zoom uses the WebView zoom API with the
+  `core:webview:allow-set-webview-zoom` capability; the browser demo mirrors
+  it with CSS zoom and viewport-width compensation.
 - Main column: Overview hero/cards or a page title, plain-language description,
-  then collapsible sections. Each row pairs a label and explanation with its
-  control, baseline, timing badge, and changed marker where needed.
+  then collapsible sections. Settings pages default to **Essentials**: the
+  first section is open, specialist sections are tucked below with their
+  changed counts still visible, and **Show all** expands everything and is
+  remembered. Search always covers every setting. Each row pairs a label and
+  explanation with its control, baseline, timing badge, and changed marker.
+- Profiles replaces the right context card with a five-card built-in preset
+  picker, an active/modified status strip, and a modified-profile card for
+  native TOML export and validated import.
 - Right context card: explains the active page or hovered/focused setting,
   including value, source, baseline, timing, and an option to revert. It is
   hidden below 1000 px so the workspace stays usable at the 1040 px Tauri
@@ -68,7 +82,10 @@ primary/secondary text, accent ink, and focus/control contrast all pass.
   settings are disabled. No decorative element competes with Play.
 - Keyboard path: `Ctrl+K` opens search, arrow keys move results, Enter selects,
   Escape closes dialogs/search, and all inputs use native roles and visible
-  focus. Collapsed sections remain operable by keyboard.
+  focus. The search field sits in a 15 px rounded well with a focus-within
+  ring rather than a square outline. Choosing a result opens its section,
+  scrolls the setting to centre, moves focus, and keeps a visible spotlight
+  ring for 2.6 seconds. Collapsed sections remain operable by keyboard.
 
 ## Motion
 

@@ -60,11 +60,12 @@ ground for arbitrary values.
 
 ### Controls metadata note
 
-One historical community control-preset choice is intentionally omitted from
-Sobia's public metadata and selectable options. An existing file containing
-that stored value is still read, preserved, and reported in the Changed view;
-Sobia labels any stored value outside its option list generically rather than
-echoing it. Choosing a different supported preset replaces it normally.
+The Keyboard and mouse preset select exposes all of upstream LMB 0.9.1's real
+choices: `default`, `classic`, `vodka`, and `custom`. Sobia previously omitted
+the genuine `vodka` option by mistake; it is restored from the upstream
+registry and round-trip tested. Stored values outside this option list are
+still read, preserved, and shown generically in the Changed view rather than
+being guessed or silently rewritten.
 
 ## Version fallback
 
@@ -106,6 +107,27 @@ preset remains a comparison reference only and the baseline is labelled
 `unverified stamp`; it is not reported as the active preset. Legacy stamp
 fingerprints from older LMB versions are not yet recognised, so those are also
 shown conservatively as unverified.
+
+### Profiles and portable files
+
+The Profiles page lists LMB's five built-in presets from the vendored upstream
+contract: PS5 Pro, Xbox Series X, Xbox Series S, Low-Spec 8 GB, and High-End
+PC. Applying one uses the same quality ownership as LMB: it resets and stamps
+the quality registry and raw-block tuning owned by that preset, updates the
+console target, and leaves HDR targets, controls, paths, and other personal
+settings alone. The shared lock, strict verification, backup, atomic replace,
+and read-back policy remains in force. A stale or missing quality stamp is
+shown as a modified profile rather than a verified active profile.
+
+**Export** writes LMB's portable, validated subset as a TOML profile file
+through a native save dialog. **Import** reads a file up to 2 MiB through a
+native open dialog, validates it with LMB's parser, previews the count of
+portable settings, and asks before applying. Imports apply only portable
+values present in the file; paths and unsupported fields are ignored. Because
+LMB's portable allowlist includes some display/HDR, controls, and HUD fields,
+an imported file can update those values too when they are present. Exports are
+not a full `lmb.toml` backup, and Sobia does not keep a separate named profile
+library on disk yet.
 
 ## HDR: the important split
 

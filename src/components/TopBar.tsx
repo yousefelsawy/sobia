@@ -1,4 +1,4 @@
-import { GitCompareArrows, Palette, Search } from "lucide-react";
+import { GitCompareArrows, Minus, Palette, Plus, Search } from "lucide-react";
 
 import type { SettingsPage, ViewId } from "../lib/types";
 
@@ -6,11 +6,29 @@ interface TopBarProps {
   pages: SettingsPage[];
   view: ViewId;
   changedCount: number;
+  zoomPercent: number;
+  canZoomIn: boolean;
+  canZoomOut: boolean;
+  onZoomIn: () => void;
+  onZoomOut: () => void;
+  onZoomReset: () => void;
   onNavigate: (view: ViewId) => void;
   onSearch: () => void;
 }
 
-export function TopBar({ pages, view, changedCount, onNavigate, onSearch }: TopBarProps) {
+export function TopBar({
+  pages,
+  view,
+  changedCount,
+  zoomPercent,
+  canZoomIn,
+  canZoomOut,
+  onZoomIn,
+  onZoomOut,
+  onZoomReset,
+  onNavigate,
+  onSearch,
+}: TopBarProps) {
   return (
     <header className="topbar">
       <button
@@ -27,6 +45,14 @@ export function TopBar({ pages, view, changedCount, onNavigate, onSearch }: TopB
       </button>
 
       <nav className="primary-nav" aria-label="LMB settings">
+        <button
+          type="button"
+          className={`nav-tab${view === "profiles" ? " is-active" : ""}`}
+          aria-current={view === "profiles" ? "page" : undefined}
+          onClick={() => onNavigate("profiles")}
+        >
+          Profiles
+        </button>
         {pages.map((page) => (
           <button
             key={page.id}
@@ -45,6 +71,37 @@ export function TopBar({ pages, view, changedCount, onNavigate, onSearch }: TopB
       </nav>
 
       <div className="topbar__actions">
+        <div className="zoom-control" role="group" aria-label="Interface zoom">
+          <button
+            type="button"
+            className="zoom-control__button"
+            onClick={onZoomOut}
+            disabled={!canZoomOut}
+            aria-label="Zoom out"
+            title="Zoom out — Ctrl + mouse wheel down or Ctrl + −"
+          >
+            <Minus size={14} aria-hidden="true" />
+          </button>
+          <button
+            type="button"
+            className="zoom-control__value"
+            onClick={onZoomReset}
+            aria-label={`Zoom ${zoomPercent} percent. Reset zoom`}
+            title="Reset zoom — Ctrl + 0"
+          >
+            {zoomPercent}%
+          </button>
+          <button
+            type="button"
+            className="zoom-control__button"
+            onClick={onZoomIn}
+            disabled={!canZoomIn}
+            aria-label="Zoom in"
+            title="Zoom in — Ctrl + mouse wheel up or Ctrl + +"
+          >
+            <Plus size={14} aria-hidden="true" />
+          </button>
+        </div>
         <button
           type="button"
           className="search-trigger"

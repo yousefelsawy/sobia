@@ -1,4 +1,4 @@
-import { ChevronDown, RotateCcw } from "lucide-react";
+import { ChevronDown, RotateCcw, SlidersHorizontal } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 
 import { displayValue, whenLabel } from "../lib/format";
@@ -16,6 +16,36 @@ import { SettingControl } from "./SettingControl";
 export interface FocusRequest {
   settingId: string;
   nonce: number;
+}
+
+const DETAIL_STORAGE_KEY = "sobia.detail-level.v1";
+
+function loadShowAll(): boolean {
+  try {
+    return window.localStorage.getItem(DETAIL_STORAGE_KEY) === "all";
+  } catch {
+    return false;
+  }
+}
+
+function initialCollapsed(
+  page: SettingsPage,
+  focusRequest: FocusRequest | null,
+  showAll: boolean,
+): Set<string> {
+  const visible = page.sections.filter(
+    (section) => !(page.id === "display" && section.id === "hdr-startup"),
+  );
+  if (showAll) return new Set();
+  const open = new Set<string>();
+  if (visible[0]) open.add(visible[0].id);
+  if (focusRequest) {
+    const owner = visible.find((section) =>
+      section.settings.some((setting) => setting.id === focusRequest.settingId),
+    );
+    if (owner) open.add(owner.id);
+  }
+  return new Set(visible.filter((section) => !open.has(section.id)).map((section) => section.id));
 }
 
 interface SettingsPageViewProps {
@@ -49,16 +79,10 @@ export function SettingsPageView({
   onResetHdrOverrides,
   onRefreshPeak,
 }: SettingsPageViewProps) {
-  const [collapsed, setCollapsed] = useState<Set<string>>(() => {
-    const initial = page.id === "advanced" ? new Set(["raw-block"]) : new Set<string>();
-    if (focusRequest) {
-      const owner = page.sections.find((section) =>
-        section.settings.some((setting) => setting.id === focusRequest.settingId),
-      );
-      if (owner) initial.delete(owner.id);
-    }
-    return initial;
-  });
+  const [showAll, setShowAll] = useState(loadShowAll);
+  const [collapsed, setCollapsed] = useState<Set<string>>(() =>
+    initialCollapsed(page, focusRequest, showAll),
+  );
   const rootRef = useRef<HTMLDivElement>(null);
   const disabled = busy || !snapshot.editable || snapshot.locked;
 
@@ -103,6 +127,7 @@ export function SettingsPageView({
   const requestedSettingId = focusRequest?.settingId;
   const requestedNonce = focusRequest?.nonce;
   const requestedPageId = page.id;
+  const [spotlightId, setSpotlightId] = useState<string | null>(null);
   useEffect(() => {
     if (!requestedSettingId || !requestedNonce) return;
     const root = document.documentElement;
@@ -112,6 +137,8 @@ export function SettingsPageView({
         typeof window.matchMedia === "function" &&
         window.matchMedia("(prefers-reduced-motion: reduce)").matches);
     const animation = prefersReduced ? "auto" : "smooth";
+    const reveal = window.setTimeout(() => setSpotlightId(requestedSettingId), 0);
+    const spotlightTimer = window.setTimeout(() => setSpotlightId(null), 2600);
     const timer = window.setTimeout(() => {
       const target = rootRef.current?.querySelector<HTMLElement>(
         `[data-setting-id="${requestedSettingId}"]`,
@@ -132,7 +159,11 @@ export function SettingsPageView({
         }
       }
     }, 80);
-    return () => window.clearTimeout(timer);
+    return () => {
+      window.clearTimeout(timer);
+      window.clearTimeout(reveal);
+      window.clearTimeout(spotlightTimer);
+    };
   }, [requestedPageId, requestedNonce, requestedSettingId]);
 
   const toggleSection = (sectionId: string) => {
@@ -142,6 +173,16 @@ export function SettingsPageView({
       else next.add(sectionId);
       return next;
     });
+  };
+
+  const changeDetailLevel = (all: boolean) => {
+    setShowAll(all);
+    try {
+      window.localStorage.setItem(DETAIL_STORAGE_KEY, all ? "all" : "essentials");
+    } catch {
+      // The choice still applies for this session.
+    }
+    setCollapsed(initialCollapsed(page, focusRequest, all));
   };
 
   return (
@@ -162,6 +203,42 @@ export function SettingsPageView({
         </div>
       </div>
 
+      {page.sections.length > 1 && (
+        <div className="detail-mode">
+          <div className="detail-mode__copy">
+            <span className="detail-mode__icon" aria-hidden="true">
+              <SlidersHorizontal size={16} />
+            </span>
+            <p>
+              <strong>{showAll ? "Every setting, in one view." : "Essentials first."}</strong>
+              <span>
+                {showAll
+                  ? "All sections are expanded so you can compare and tune freely."
+                  : "The main section is open, with specialist sections tucked below. Search still finds every setting."}
+              </span>
+            </p>
+          </div>
+          <div className="detail-mode__switch" role="group" aria-label="Settings detail level">
+            <button
+              type="button"
+              aria-pressed={!showAll}
+              className={!showAll ? "is-active" : ""}
+              onClick={() => changeDetailLevel(false)}
+            >
+              Essentials
+            </button>
+            <button
+              type="button"
+              aria-pressed={showAll}
+              className={showAll ? "is-active" : ""}
+              onClick={() => changeDetailLevel(true)}
+            >
+              Show all
+            </button>
+          </div>
+        </div>
+      )}
+
       {page.id === "display" && hdrSettings.length === 3 && (
         <HdrStudio
           hdr={snapshot.hdr}
@@ -172,6 +249,7 @@ export function SettingsPageView({
           peakError={peakError}
           disabled={disabled}
           selectedSettingId={selectedSettingId}
+          spotlightSettingId={spotlightId}
           onInspect={onInspect}
           onChange={onChange}
           onReset={onResetHdrOverrides}
@@ -189,6 +267,7 @@ export function SettingsPageView({
             collapsed={collapsed.has(section.id)}
             onToggle={() => toggleSection(section.id)}
             selectedSettingId={selectedSettingId}
+            spotlightSettingId={spotlightId}
             onInspect={onInspect}
             onChange={onChange}
             onRevertSettings={onRevertSettings}
@@ -206,6 +285,7 @@ interface SectionViewProps {
   collapsed: boolean;
   onToggle: () => void;
   selectedSettingId: string | null;
+  spotlightSettingId: string | null;
   onInspect: (setting: SettingView) => void;
   onChange: (setting: SettingView, value: JsonValue) => void;
   onRevertSettings: (settings: SettingView[], context: string) => void;
@@ -218,6 +298,7 @@ function SectionView({
   collapsed,
   onToggle,
   selectedSettingId,
+  spotlightSettingId,
   onInspect,
   onChange,
   onRevertSettings,
@@ -270,6 +351,7 @@ function SectionView({
                 setting={setting}
                 disabled={disabled}
                 selected={selectedSettingId === setting.id}
+                spotlight={spotlightSettingId === setting.id}
                 onInspect={() => onInspect(setting)}
                 onChange={(value) => onChange(setting, value)}
               />
@@ -285,6 +367,7 @@ interface SettingRowProps {
   setting: SettingView;
   disabled: boolean;
   selected: boolean;
+  spotlight: boolean;
   onInspect: () => void;
   onChange: (value: JsonValue) => void;
 }
@@ -293,7 +376,14 @@ function safeId(value: string): string {
   return value.replace(/[^a-zA-Z0-9_-]/g, "-");
 }
 
-function SettingRow({ setting, disabled, selected, onInspect, onChange }: SettingRowProps) {
+function SettingRow({
+  setting,
+  disabled,
+  selected,
+  spotlight,
+  onInspect,
+  onChange,
+}: SettingRowProps) {
   const labelId = `setting-label-${safeId(setting.id)}`;
   const descriptionId = `setting-desc-${safeId(setting.id)}`;
   const timing = whenLabel(setting);
@@ -301,7 +391,7 @@ function SettingRow({ setting, disabled, selected, onInspect, onChange }: Settin
 
   return (
     <div
-      className={`setting-row${selected ? " is-selected" : ""}${setting.modified ? " is-modified" : ""}`}
+      className={`setting-row${selected ? " is-selected" : ""}${setting.modified ? " is-modified" : ""}${spotlight ? " is-spotlight" : ""}`}
       data-setting-id={setting.id}
       onMouseEnter={onInspect}
       onFocusCapture={onInspect}

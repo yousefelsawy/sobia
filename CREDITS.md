@@ -23,8 +23,8 @@ Larp More Better maintainers, Rockstar Games, or any game publisher.
 Sobia vendors a small snapshot of LMB's pure
 [`larp-settings-core`](https://github.com/larp-more-better/larp-more-better/tree/v0.9.1/launcher/crates/larp-settings-core)
 crate at tag `v0.9.1` for parsing, metadata, presets, and contract tests. Its
-provenance, GPL-3.0-or-later license, the one compatibility-token modification,
-and rustfmt-only changes to three other Rust files are recorded in
+provenance, GPL-3.0-or-later license, and rustfmt-only changes to three Rust
+files are recorded in
 [`third_party/lmb/UPSTREAM.md`](third_party/lmb/UPSTREAM.md). No LMB runtime
 binaries are bundled.
 

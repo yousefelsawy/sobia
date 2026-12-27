@@ -5,9 +5,12 @@ import { createDemoBridge } from "../demo/demoBridge";
 import type {
   AppInfo,
   ApplySettingsRequest,
+  BuiltinProfileRequest,
   HdrDisplayInfo,
+  ImportedProfileRequest,
   LaunchLogExcerpt,
   LaunchStatus,
+  ProfileFileSelection,
   ResetHdrRequest,
   SettingsSnapshot,
 } from "./types";
@@ -19,6 +22,10 @@ export interface Bridge {
   chooseInstallFolder(): Promise<string | null>;
   applySettings(request: ApplySettingsRequest): Promise<SettingsSnapshot>;
   resetHdrOverrides(request: ResetHdrRequest): Promise<SettingsSnapshot>;
+  applyBuiltinProfile(request: BuiltinProfileRequest): Promise<SettingsSnapshot>;
+  applyImportedProfile(request: ImportedProfileRequest): Promise<SettingsSnapshot>;
+  pickProfileFile(): Promise<ProfileFileSelection | null>;
+  saveProfileExport(root: string): Promise<string | null>;
   startLaunch(root: string): Promise<LaunchStatus>;
   launchStatus(): Promise<LaunchStatus>;
   readLaunchLog(root: string): Promise<LaunchLogExcerpt | null>;
@@ -67,6 +74,12 @@ const nativeBridge: Bridge = {
     invoke<SettingsSnapshot>("apply_settings", { request }),
   resetHdrOverrides: (request: ResetHdrRequest) =>
     invoke<SettingsSnapshot>("reset_hdr_overrides", { request }),
+  applyBuiltinProfile: (request: BuiltinProfileRequest) =>
+    invoke<SettingsSnapshot>("apply_builtin_profile", { request }),
+  applyImportedProfile: (request: ImportedProfileRequest) =>
+    invoke<SettingsSnapshot>("apply_imported_profile", { request }),
+  pickProfileFile: () => invoke<ProfileFileSelection | null>("pick_profile_file"),
+  saveProfileExport: (root) => invoke<string | null>("save_profile_export", { root }),
   startLaunch: (root) => invoke<LaunchStatus>("start_launch", { root }),
   launchStatus: () => invoke<LaunchStatus>("launch_status"),
   readLaunchLog: (root) => invoke<LaunchLogExcerpt | null>("read_launch_log", { root }),

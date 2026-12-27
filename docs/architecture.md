@@ -60,16 +60,26 @@ for:
 - applying validated edits with a revision precondition;
 - checking launch readiness and starting a launch;
 - reading launch state and a bounded excerpt from an allowed log;
+- applying built-in or imported LMB profiles and exporting the current portable
+  profile through native save/open dialogs;
 - saving UI preferences.
 
 No generic command-execution, arbitrary URL, or whole-filesystem API is exposed.
-The capability manifest is minimal. Remote content is not loaded; CSP is
+The capability manifest is minimal: core defaults, native dialog open for
+folder/profile selection, and WebView zoom so the visible zoom controls work.
+Remote content is not loaded; CSP is
 restricted to the bundled application.
 
 The commands currently exposed are `app_info`, `load_settings`,
 `apply_settings`, `reset_hdr_overrides`, `start_launch`, `launch_status`,
-`read_launch_log`, and `detect_hdr_display`. Folder selection uses the dialog
-plugin directly. Each
+`read_launch_log`, `detect_hdr_display`, `apply_builtin_profile`,
+`apply_imported_profile`, `pick_profile_file`, and `save_profile_export`.
+Folder selection and profile file selection use the dialog plugin directly.
+The webview never supplies an export destination: Rust opens the save dialog
+and writes only to the user's chosen path. Profile imports are read and
+validated in Rust inside the same dialog command (bounded to 2 MiB), so no
+arbitrary path-reading command is exposed; it is then applied with a
+revision precondition. Each
 settings command either takes the exact typed snapshot from `sobia-lmb` or maps
 its structured error into a stable `{ code, message }` object. The lock and
 backup directory are resolved server-side; the webview never chooses a backup
@@ -121,6 +131,13 @@ Current implementation:
   document, validates the result, writes a backup outside the install, replaces
   the file atomically, verifies the bytes, and returns a fresh snapshot.
 - `reset_hdr_overrides` removes only the three Sobia-managed startup keys.
+- `apply_builtin_profile` copies upstream preset ownership (quality registry
+  and raw-block values), updates `meta.console`, writes LMB's quality stamp,
+  and commits through the same lock/backup/atomic/read-back path. Imported
+  profiles use their validated portable entries only and never remove
+  unowned personal fields. `export_profile` uses upstream's portable allowlist
+  and strips machine paths; it is neither a full-file backup nor a separate
+  named profile library.
 - HDR fallback reporting follows LMB 0.9.1: HUD defaults to 150 nits and scene
   to 203 when `display.hdr_paper_white` is absent; when that coupled key is in
   range it supplies both. Black floor reads `[graphics.game] hdr_black_floor`.

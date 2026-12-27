@@ -114,6 +114,28 @@ export interface ResetHdrRequest {
   expectedRevision: string;
 }
 
+export interface BuiltinProfileRequest {
+  root: string;
+  expectedRevision: string;
+  profileId: string;
+}
+
+export interface ImportedProfileRequest {
+  root: string;
+  expectedRevision: string;
+  contents: string;
+}
+
+export interface ProfileImportPreview {
+  name: string;
+  settingCount: number;
+  strippedKeys: string[];
+}
+
+export interface ProfileFileSelection extends ProfileImportPreview {
+  contents: string;
+}
+
 export type LaunchPhase = "idle" | "running" | "exited" | "failed";
 
 export interface LaunchStatus {
@@ -143,6 +165,7 @@ export interface HdrDisplayInfo {
 
 export type ViewId =
   | "overview"
+  | "profiles"
   | "graphics"
   | "display"
   | "controls"

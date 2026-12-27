@@ -1,4 +1,4 @@
-import { render, screen, waitFor, within } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it } from "vitest";
 
@@ -138,6 +138,11 @@ describe("Sobia settings studio", () => {
     await waitFor(() =>
       expect(screen.getByRole("spinbutton", { name: "HUD paper white" })).toHaveFocus(),
     );
+    expect(
+      screen
+        .getByRole("spinbutton", { name: "HUD paper white" })
+        .closest('[data-setting-id="hdr.hud-paper-white"]'),
+    ).toHaveClass("is-spotlight");
 
     // Editing another setting refreshes the snapshot; the earlier search
     // request must not replay and steal focus from the active control.
@@ -219,5 +224,91 @@ describe("Sobia settings studio", () => {
     await user.selectOptions(base, "paper-lilac");
     expect(base).toHaveValue("paper-lilac");
     expect(canvas.value).not.toBe(before);
+  });
+
+  it("applies a built-in LMB profile after confirmation", async () => {
+    const user = userEvent.setup();
+    await openApp();
+    await user.click(within(settingsNav()).getByRole("button", { name: "Profiles" }));
+    expect(screen.getByRole("heading", { name: "Start from a proven setup." })).toBeVisible();
+    expect(screen.getByText("ACTIVE LMB PROFILE")).toBeVisible();
+    const card = screen.getByRole("article", { name: "Xbox Series X" });
+    await user.click(within(card).getByRole("button", { name: "Apply Xbox Series X" }));
+    const dialog = await screen.findByRole("alertdialog");
+    await user.click(within(dialog).getByRole("button", { name: "Apply Xbox Series X" }));
+
+    expect(await screen.findByText("Xbox Series X profile applied")).toBeVisible();
+    const activeCard = screen.getByRole("article", { name: "Xbox Series X" });
+    expect(within(activeCard).getByRole("button", { name: "Current profile" })).toBeDisabled();
+    expect(within(activeCard).getByText("CURRENT")).toBeVisible();
+  });
+
+  it("exports and imports a portable profile through the browser demo", async () => {
+    const user = userEvent.setup();
+    await openApp();
+    await user.click(within(settingsNav()).getByRole("button", { name: "Profiles" }));
+    await user.click(screen.getByRole("button", { name: "Export profile" }));
+    expect(
+      await screen.findByText("Preview export would be named ps5-pro-modified.toml"),
+    ).toBeVisible();
+
+    await user.click(screen.getByRole("button", { name: "Import profile" }));
+    const dialog = await screen.findByRole("alertdialog");
+    expect(dialog).toHaveTextContent("Import “ps5_pro modified”?");
+    await user.click(within(dialog).getByRole("button", { name: "Import and apply" }));
+    expect(await screen.findByText("Imported profile “ps5_pro modified” applied")).toBeVisible();
+    expect(screen.getByText("Custom / modified")).toBeVisible();
+  });
+
+  it("starts zoomed to 115 percent and supports Ctrl+wheel, keyboard, and reset controls", async () => {
+    const user = userEvent.setup();
+    await openApp();
+    expect(document.documentElement.style.zoom).toBe("1.15");
+    expect(screen.getByRole("button", { name: "Zoom 115 percent. Reset zoom" })).toBeVisible();
+
+    fireEvent.wheel(window, { deltaY: -120, ctrlKey: true });
+    await waitFor(() => expect(document.documentElement.style.zoom).toBe("1.25"));
+    expect(screen.getByRole("button", { name: "Zoom 125 percent. Reset zoom" })).toBeVisible();
+
+    fireEvent.keyDown(window, { key: "-", ctrlKey: true });
+    await waitFor(() => expect(document.documentElement.style.zoom).toBe("1.15"));
+    fireEvent.keyDown(window, { key: "-", ctrlKey: true });
+    await waitFor(() => expect(document.documentElement.style.zoom).toBe("1.1"));
+    await user.click(screen.getByRole("button", { name: "Zoom 110 percent. Reset zoom" }));
+    await waitFor(() => expect(document.documentElement.style.zoom).toBe("1.15"));
+    expect(window.localStorage.getItem("sobia.zoom.v1")).toBe("1.15");
+  });
+
+  it("starts with essentials open and remembers an explicit Show all choice", async () => {
+    const user = userEvent.setup();
+    const first = render(<App bridge={bridge} />);
+    await screen.findByText(/Tune the picture/);
+    await user.click(within(settingsNav()).getByRole("button", { name: "Graphics" }));
+    expect(screen.getByRole("button", { name: "Essentials" })).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
+    const toggles = () =>
+      Array.from(first.container.querySelectorAll<HTMLButtonElement>(".section-toggle"));
+    expect(toggles()[0]).toHaveAttribute("aria-expanded", "true");
+    expect(toggles().some((toggle) => toggle.getAttribute("aria-expanded") === "false")).toBe(true);
+
+    await user.click(screen.getByRole("button", { name: "Show all" }));
+    expect(toggles().every((toggle) => toggle.getAttribute("aria-expanded") === "true")).toBe(true);
+    expect(window.localStorage.getItem("sobia.detail-level.v1")).toBe("all");
+    first.unmount();
+
+    const second = render(<App bridge={bridge} />);
+    await screen.findByText(/Tune the picture/);
+    await user.click(within(settingsNav()).getByRole("button", { name: "Graphics" }));
+    expect(screen.getByRole("button", { name: "Show all" })).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
+    expect(
+      Array.from(second.container.querySelectorAll(".section-toggle")).every(
+        (toggle) => toggle.getAttribute("aria-expanded") === "true",
+      ),
+    ).toBe(true);
   });
 });
