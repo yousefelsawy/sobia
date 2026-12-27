@@ -5,7 +5,11 @@ use sobia_lmb::{
     SettingChange, SettingsSnapshot, SobiaError, apply_changes as apply_lmb_changes, load_snapshot,
     reset_hdr_overrides as reset_lmb_hdr_overrides,
 };
-use tauri::{AppHandle, Manager};
+use tauri::{AppHandle, Manager, State};
+
+mod launch;
+
+use launch::{LaunchLogExcerpt, LaunchManager, LaunchStartError, LaunchStatus};
 
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -94,6 +98,38 @@ fn reset_hdr_overrides(
     .map_err(CommandError::from)
 }
 
+#[tauri::command]
+#[allow(clippy::needless_pass_by_value)] // Tauri's command extractor owns its arguments.
+fn start_launch(
+    root: String,
+    manager: State<'_, LaunchManager>,
+) -> Result<LaunchStatus, CommandError> {
+    launch::start(&manager, &root).map_err(CommandError::from)
+}
+
+#[tauri::command]
+#[allow(clippy::needless_pass_by_value)] // Tauri's command extractor owns its arguments.
+fn launch_status(manager: State<'_, LaunchManager>) -> LaunchStatus {
+    manager.status()
+}
+
+#[tauri::command]
+fn read_launch_log(root: String) -> Option<LaunchLogExcerpt> {
+    launch::read_log(&PathBuf::from(root))
+}
+
+impl From<LaunchStartError> for CommandError {
+    fn from(error: LaunchStartError) -> Self {
+        match error {
+            LaunchStartError::Plan(source) => source.into(),
+            LaunchStartError::AlreadyRunning => {
+                Self::new("launchInProgress", "An LMB launch is already in progress.")
+            }
+            LaunchStartError::Spawn(message) => Self::new("launchFailed", message),
+        }
+    }
+}
+
 fn backup_directory(app: &AppHandle) -> Result<PathBuf, CommandError> {
     app.path()
         .app_local_data_dir()
@@ -110,11 +146,15 @@ fn backup_directory(app: &AppHandle) -> Result<PathBuf, CommandError> {
 pub fn run() {
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
+        .manage(LaunchManager::default())
         .invoke_handler(tauri::generate_handler![
             app_info,
             load_settings,
             apply_settings,
-            reset_hdr_overrides
+            reset_hdr_overrides,
+            start_launch,
+            launch_status,
+            read_launch_log
         ])
         .run(tauri::generate_context!())
         .expect("error while running Sobia");

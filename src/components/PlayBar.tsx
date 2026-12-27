@@ -6,20 +6,26 @@ interface PlayBarProps {
   snapshot: SettingsSnapshot;
   busy: boolean;
   launching: boolean;
+  preview?: boolean;
   onPlay?: () => void;
   onReload: () => void;
 }
 
-export function PlayBar({ snapshot, busy, launching, onPlay, onReload }: PlayBarProps) {
+export function PlayBar({ snapshot, busy, launching, preview, onPlay, onReload }: PlayBarProps) {
   const running = snapshot.locked || launching;
-  const status = running
-    ? "LMB is running"
-    : busy
-      ? "Saving…"
-      : snapshot.editable
-        ? "Ready to launch"
-        : "Read-only settings";
-  const playDisabled = !onPlay || busy || running || !snapshot.install.launcherPresent;
+  const status =
+    launching && !snapshot.locked
+      ? "Starting LMB…"
+      : running
+        ? "LMB is running"
+        : busy
+          ? "Saving…"
+          : snapshot.editable
+            ? "Ready to launch"
+            : "Read-only settings";
+  const supported = snapshot.install.isLmb && snapshot.install.supported;
+  const playDisabled =
+    !onPlay || busy || running || !snapshot.install.launcherPresent || !supported;
 
   return (
     <footer className="playbar">
@@ -49,9 +55,13 @@ export function PlayBar({ snapshot, busy, launching, onPlay, onReload }: PlayBar
         title={
           running
             ? "Finish the current LMB session before launching again"
-            : !onPlay
-              ? "Launch integration is not connected in this view"
-              : `Launch LMB with ${snapshot.baseline.presetName}`
+            : !supported
+              ? "Sobia only launches an install matching its verified LMB compatibility contract"
+              : preview
+                ? "This browser preview uses synthetic data and never launches a game"
+                : !onPlay
+                  ? "Launch integration is not connected in this view"
+                  : `Launch LMB with ${snapshot.baseline.presetName}`
         }
       >
         <Play size={18} fill="currentColor" aria-hidden="true" />

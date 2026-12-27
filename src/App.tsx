@@ -5,6 +5,7 @@ import { AppearancePage } from "./components/AppearancePage";
 import { ChangedPage } from "./components/ChangedPage";
 import { ConfirmDialog } from "./components/ConfirmDialog";
 import { InsightPanel } from "./components/InsightPanel";
+import { LaunchFailure } from "./components/LaunchFailure";
 import { OverviewPage } from "./components/OverviewPage";
 import { PlayBar } from "./components/PlayBar";
 import { SearchPalette } from "./components/SearchPalette";
@@ -13,13 +14,27 @@ import { TopBar } from "./components/TopBar";
 import { WelcomeScreen } from "./components/WelcomeScreen";
 import { errorCode, errorMessage, getDefaultBridge, type Bridge } from "./lib/bridge";
 import { settingByPath } from "./lib/types";
-import type { JsonValue, SettingChange, SettingsSnapshot, SettingView, ViewId } from "./lib/types";
+import type {
+  JsonValue,
+  LaunchLogExcerpt,
+  LaunchStatus,
+  SettingChange,
+  SettingsSnapshot,
+  SettingView,
+  ViewId,
+} from "./lib/types";
 import { loadReducedMotion, saveReducedMotion } from "./theme/themeStorage";
 import { useTheme } from "./theme/useTheme";
 import "./styles/app.css";
 
 const INSTALL_STORAGE_KEY = "sobia.install.v1";
 const defaultBridge = getDefaultBridge();
+const IDLE_LAUNCH: LaunchStatus = {
+  phase: "idle",
+  exitCode: null,
+  error: null,
+  root: null,
+};
 
 interface ToastState {
   id: number;
@@ -84,7 +99,11 @@ export default function App({ bridge = defaultBridge }: AppProps) {
   const [searchOpen, setSearchOpen] = useState(false);
   const [toast, setToast] = useState<ToastState | null>(null);
   const [confirm, setConfirm] = useState<ConfirmState | null>(null);
-  const launching = false;
+  const [launch, setLaunch] = useState<LaunchStatus>(IDLE_LAUNCH);
+  const [launchError, setLaunchError] = useState<string | null>(null);
+  const [launchLog, setLaunchLog] = useState<LaunchLogExcerpt | null>(null);
+  const [launchLogLoading, setLaunchLogLoading] = useState(false);
+  const launching = launch.phase === "running";
   const toastCounter = useRef(0);
   const contentRef = useRef<HTMLElement>(null);
 
@@ -190,6 +209,70 @@ export default function App({ bridge = defaultBridge }: AppProps) {
     };
   }, [bridge, snapshot?.locked, snapshot?.install.root]);
 
+  // Follow a Sobia-started LMB process. When it ends, re-read lmb.toml so the
+  // lock and any repair LMB performed while exiting are reflected right away.
+  useEffect(() => {
+    if (launch.phase !== "running") return;
+    let cancelled = false;
+    let timer: number | undefined;
+
+    const poll = async () => {
+      try {
+        const next = await bridge.launchStatus();
+        if (cancelled) return;
+        const root = next.root ?? snapshot?.install.root;
+        if (next.phase !== "running") {
+          let fresh: SettingsSnapshot | null = null;
+          if (root) {
+            try {
+              fresh = await bridge.loadSettings(root);
+            } catch {
+              // The current snapshot is still a truthful last-known state.
+            }
+          }
+          if (cancelled) return;
+          if (fresh) setSnapshot(fresh);
+          setLaunch(next);
+          if (next.phase === "failed") {
+            const message =
+              next.error ?? "LMB exited unexpectedly. Check the launch log for the cause.";
+            contentRef.current?.scrollTo?.({ top: 0 });
+            setLaunchError(message);
+            notify("error", message);
+          } else if (next.phase === "exited") {
+            notify("info", "LMB closed. Settings reloaded from disk.");
+          }
+          return;
+        }
+        setLaunch(next);
+        if (root) {
+          try {
+            const fresh = await bridge.loadSettings(root);
+            if (!cancelled) setSnapshot(fresh);
+          } catch {
+            // A read can fail briefly while LMB takes its start lock.
+          }
+        }
+        if (!cancelled) {
+          timer = window.setTimeout(() => void poll(), 900);
+        }
+      } catch (error) {
+        if (cancelled) return;
+        const message = `Sobia couldn’t read LMB’s launch status: ${errorMessage(error)}`;
+        setLaunch((current) => ({ ...current, phase: "failed", error: message }));
+        contentRef.current?.scrollTo?.({ top: 0 });
+        setLaunchError(message);
+        notify("error", message);
+      }
+    };
+
+    timer = window.setTimeout(() => void poll(), 350);
+    return () => {
+      cancelled = true;
+      if (timer !== undefined) window.clearTimeout(timer);
+    };
+  }, [bridge, launch.phase, notify, snapshot?.install.root]);
+
   const allSettings = useMemo(
     () =>
       snapshot
@@ -211,7 +294,7 @@ export default function App({ bridge = defaultBridge }: AppProps) {
   };
 
   const chooseFolder = async () => {
-    if (busy) return;
+    if (busy || launching) return;
     setBusy(true);
     setWelcomeError(null);
     try {
@@ -246,12 +329,64 @@ export default function App({ bridge = defaultBridge }: AppProps) {
     }
   };
 
+  const startLaunch = async () => {
+    if (!snapshot || busy || launching) return;
+    const root = snapshot.install.root;
+    setBusy(true);
+    setLaunchError(null);
+    setLaunchLog(null);
+    setLaunchLogLoading(false);
+    try {
+      const next = await bridge.startLaunch(root);
+      if (next.phase === "failed") {
+        const message =
+          next.error ?? "LMB could not be started. Check the launch log for the cause.";
+        setLaunch(next);
+        contentRef.current?.scrollTo?.({ top: 0 });
+        setLaunchError(message);
+        notify("error", message);
+        return;
+      }
+      if (next.phase === "exited") {
+        // A launcher can exit before the first watcher poll. Treat that as a
+        // completed session rather than leaving the interface in "starting".
+        try {
+          setSnapshot(await bridge.loadSettings(root));
+        } catch {
+          // Keep the last-known snapshot; the user can reload manually.
+        }
+        notify("info", "LMB closed. Settings reloaded from disk.");
+      }
+      setLaunch(next);
+    } catch (error) {
+      const message = errorMessage(error);
+      setLaunch({ phase: "failed", exitCode: null, error: message, root });
+      contentRef.current?.scrollTo?.({ top: 0 });
+      setLaunchError(message);
+      notify("error", message);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const showLaunchLog = async () => {
+    if (!snapshot) return;
+    setLaunchLogLoading(true);
+    try {
+      setLaunchLog(await bridge.readLaunchLog(launch.root ?? snapshot.install.root));
+    } catch (error) {
+      notify("error", `Sobia couldn’t read the launch log: ${errorMessage(error)}`);
+    } finally {
+      setLaunchLogLoading(false);
+    }
+  };
+
   const applyChanges = async (
     changes: SettingChange[],
     successMessage: string | null,
     offerUndo = true,
   ): Promise<boolean> => {
-    if (!snapshot || busy) return false;
+    if (!snapshot || busy || launching) return false;
     const current = snapshot;
     const undo = previousValues(current, changes);
     setBusy(true);
@@ -281,7 +416,7 @@ export default function App({ bridge = defaultBridge }: AppProps) {
   };
 
   const updateSetting = (setting: SettingView, value: JsonValue) => {
-    if (!setting.editable || busy) return;
+    if (!setting.editable || busy || launching) return;
     void applyChanges([{ path: setting.path, value }], `Saved · ${setting.label}`);
   };
 
@@ -308,7 +443,7 @@ export default function App({ bridge = defaultBridge }: AppProps) {
   };
 
   const resetHdrOverrides = async () => {
-    if (!snapshot || busy) return;
+    if (!snapshot || busy || launching) return;
     const current = snapshot;
     setBusy(true);
     try {
@@ -339,7 +474,7 @@ export default function App({ bridge = defaultBridge }: AppProps) {
   };
 
   const undoLast = () => {
-    if (!toast?.undo || toast.undo.length === 0) return;
+    if (!toast?.undo || toast.undo.length === 0 || busy || launching) return;
     const changes = toast.undo;
     setToast(null);
     void applyChanges(changes, "Change undone", false);
@@ -362,7 +497,8 @@ export default function App({ bridge = defaultBridge }: AppProps) {
   }
 
   const locked = snapshot.locked;
-  const disabled = busy || !snapshot.editable || locked;
+  const working = busy || launching;
+  const disabled = working || !snapshot.editable || locked;
   const searchSelect = (setting: SettingView, pageId: string) => {
     setSearchOpen(false);
     setView(pageId as ViewId);
@@ -385,11 +521,20 @@ export default function App({ bridge = defaultBridge }: AppProps) {
 
       <div className="workspace">
         <main className="content-scroll" ref={contentRef} id="main-content">
+          {launchError && (
+            <LaunchFailure
+              message={launchError}
+              log={launchLog}
+              loadingLog={launchLogLoading}
+              onLoadLog={() => void showLaunchLog()}
+              onDismiss={() => setLaunchError(null)}
+            />
+          )}
           {snapshot.notices.length > 0 && <Notices notices={snapshot.notices} />}
           {view === "overview" && (
             <OverviewPage
               snapshot={snapshot}
-              busy={busy}
+              busy={disabled}
               onNavigate={navigate}
               onChangeFolder={() => void chooseFolder()}
             />
@@ -397,7 +542,7 @@ export default function App({ bridge = defaultBridge }: AppProps) {
           {view === "changed" && (
             <ChangedPage
               snapshot={snapshot}
-              busy={busy || disabled}
+              busy={disabled}
               onNavigate={navigate}
               onInspect={(setting) => setActiveSettingId(setting.id)}
               onRevertSettings={requestRevert}
@@ -415,7 +560,7 @@ export default function App({ bridge = defaultBridge }: AppProps) {
               key={`${page.id}:${focusRequest?.nonce ?? 0}`}
               snapshot={snapshot}
               page={page}
-              busy={busy}
+              busy={working}
               selectedSettingId={activeSettingId}
               focusRequest={focusRequest}
               onInspect={(setting) => setActiveSettingId(setting.id)}
@@ -431,7 +576,7 @@ export default function App({ bridge = defaultBridge }: AppProps) {
             view={view}
             page={page}
             activeSetting={activeSetting}
-            busy={busy || disabled}
+            busy={disabled}
             onRevertSetting={(setting) => requestRevert([setting], setting.label)}
           />
         </div>
@@ -441,6 +586,8 @@ export default function App({ bridge = defaultBridge }: AppProps) {
         snapshot={snapshot}
         busy={busy}
         launching={launching}
+        preview={bridge.mode === "demo"}
+        onPlay={bridge.mode === "demo" ? undefined : () => void startLaunch()}
         onReload={() => void reload()}
       />
 
@@ -464,7 +611,7 @@ export default function App({ bridge = defaultBridge }: AppProps) {
         <Toast
           toast={toast}
           onDismiss={() => setToast(null)}
-          onUndo={toast.undo?.length ? undoLast : undefined}
+          onUndo={toast.undo?.length && !disabled ? undoLast : undefined}
         />
       )}
     </div>

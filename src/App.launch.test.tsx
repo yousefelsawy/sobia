@@ -1,0 +1,151 @@
+import { render, screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+import App from "./App";
+import { createDemoBridge, resetDemoSession } from "./demo/demoBridge";
+import type { Bridge } from "./lib/bridge";
+import type { LaunchStatus, SettingsSnapshot } from "./lib/types";
+
+const ROOT = "C:\\Games\\LarpMoreBetter";
+
+function createHarness() {
+  const demo = createDemoBridge();
+  let launchState: LaunchStatus = {
+    phase: "idle",
+    exitCode: null,
+    error: null,
+    root: null,
+  };
+  const startLaunch = vi.fn(async (requestedRoot: string) => {
+    launchState = { phase: "running", exitCode: null, error: null, root: requestedRoot };
+    return launchState;
+  });
+  const launchStatus = vi.fn(async () => launchState);
+  const readLaunchLog = vi.fn(async () => ({
+    file: "logs/play.log.err",
+    content: "ERROR: the synthetic fixture rejected this launch",
+  }));
+  const loadSettings = vi.fn(async (): Promise<SettingsSnapshot> => {
+    const snapshot = await demo.loadSettings("");
+    return {
+      ...snapshot,
+      locked: launchState.phase === "running",
+      install: { ...snapshot.install, root: ROOT },
+    };
+  });
+  const bridge: Bridge = {
+    mode: "native",
+    appInfo: () => demo.appInfo(),
+    loadSettings,
+    chooseInstallFolder: () => demo.chooseInstallFolder(),
+    applySettings: (request) => demo.applySettings(request),
+    resetHdrOverrides: (request) => demo.resetHdrOverrides(request),
+    startLaunch,
+    launchStatus,
+    readLaunchLog,
+  };
+  return {
+    bridge,
+    startLaunch,
+    launchStatus,
+    readLaunchLog,
+    loadSettings,
+    setLaunchState(next: LaunchStatus) {
+      launchState = next;
+    },
+  };
+}
+
+async function openNativeApp(harness: ReturnType<typeof createHarness>) {
+  window.localStorage.setItem("sobia.install.v1", ROOT);
+  render(<App bridge={harness.bridge} />);
+  await screen.findByText(/Tune the picture/);
+}
+
+describe("official LMB launch flow", () => {
+  beforeEach(() => {
+    resetDemoSession();
+    window.localStorage.clear();
+  });
+
+  it("launches through the bridge, locks editing while running, and reloads after a clean exit", async () => {
+    const harness = createHarness();
+    const user = userEvent.setup();
+    await openNativeApp(harness);
+
+    await user.click(screen.getByRole("button", { name: "Play via LMB" }));
+    expect(harness.startLaunch).toHaveBeenCalledWith(ROOT);
+    expect(await screen.findByText("Starting LMB…")).toBeVisible();
+    expect(screen.getByRole("button", { name: /Change LMB folder/ })).toBeDisabled();
+
+    const nav = screen.getByRole("navigation", { name: "LMB settings" });
+    await user.click(within(nav).getByRole("button", { name: "Display & HDR" }));
+    expect(screen.getByRole("spinbutton", { name: "HUD paper white" })).toBeDisabled();
+
+    await waitFor(() => expect(harness.launchStatus).toHaveBeenCalled(), { timeout: 2500 });
+    expect(await screen.findByText("LMB is running")).toBeVisible();
+    const loadsWhileStarting = harness.loadSettings.mock.calls.length;
+    expect(loadsWhileStarting).toBeGreaterThanOrEqual(2);
+
+    harness.setLaunchState({
+      phase: "exited",
+      exitCode: 0,
+      error: null,
+      root: ROOT,
+    });
+    await waitFor(() => expect(harness.launchStatus.mock.calls.length).toBeGreaterThanOrEqual(2), {
+      timeout: 3500,
+    });
+
+    expect(await screen.findByText("Ready to launch")).toBeVisible();
+    expect(screen.getByRole("button", { name: "Play via LMB" })).toBeEnabled();
+    expect(screen.getByRole("spinbutton", { name: "HUD paper white" })).toBeEnabled();
+    expect(harness.loadSettings.mock.calls.length).toBeGreaterThan(loadsWhileStarting);
+    expect(await screen.findByText("LMB closed. Settings reloaded from disk.")).toBeVisible();
+  });
+
+  it("shows a failed launch and reveals only a bounded known log excerpt on request", async () => {
+    const harness = createHarness();
+    const user = userEvent.setup();
+    await openNativeApp(harness);
+    await user.click(screen.getByRole("button", { name: "Play via LMB" }));
+    await waitFor(() => expect(harness.launchStatus).toHaveBeenCalled(), { timeout: 2500 });
+
+    harness.setLaunchState({
+      phase: "failed",
+      exitCode: 17,
+      error: "LMB exited with code 17. Check the launch log for the cause.",
+      root: ROOT,
+    });
+    const problem = await screen.findByRole("alert", { name: "Launch problem" }, { timeout: 3500 });
+    expect(problem).toHaveTextContent("LMB exited with code 17");
+
+    await user.click(within(problem).getByRole("button", { name: /Show log excerpt/ }));
+    expect(harness.readLaunchLog).toHaveBeenCalledWith(ROOT);
+    expect(await within(problem).findByText(/the synthetic fixture rejected/)).toBeVisible();
+    expect(within(problem).getByText("logs/play.log.err")).toBeVisible();
+    expect(within(problem).getByText(/never uploaded/)).toBeVisible();
+
+    await user.click(within(problem).getByRole("button", { name: "Dismiss launch problem" }));
+    expect(screen.queryByRole("alert", { name: "Launch problem" })).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Play via LMB" })).toBeEnabled();
+  });
+
+  it("recovers to an editable overview when starting the launcher fails", async () => {
+    const harness = createHarness();
+    const user = userEvent.setup();
+    harness.startLaunch.mockRejectedValueOnce({
+      code: "launchFailed",
+      message: "Sobia could not start LMB's headless launcher: access denied",
+    });
+    await openNativeApp(harness);
+    await user.click(screen.getByRole("button", { name: "Play via LMB" }));
+
+    const problem = await screen.findByRole("alert", { name: "Launch problem" });
+    expect(problem).toHaveTextContent("access denied");
+    expect(screen.getByRole("button", { name: "Play via LMB" })).toBeEnabled();
+    expect(screen.getByRole("button", { name: /Change LMB folder/ })).toBeEnabled();
+    expect(harness.launchStatus).not.toHaveBeenCalled();
+  });
+});

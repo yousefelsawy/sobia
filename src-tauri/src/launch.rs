@@ -1,0 +1,304 @@
+use std::cmp::Reverse;
+use std::fs::{self, File};
+use std::io::{Read, Seek, SeekFrom};
+use std::path::{Path, PathBuf};
+use std::process::{Command, Stdio};
+use std::sync::{Arc, Mutex, PoisonError};
+use std::time::SystemTime;
+
+use serde::Serialize;
+use sobia_lmb::{LaunchPlan, SobiaError, inspect_install, launch_plan};
+
+const LOG_TAIL_BYTES: u64 = 24_000;
+const LOG_OUTPUT_CHARS: usize = 12_000;
+const ALLOWED_LOGS: &[&str] = &[
+    "logs/play.log.err",
+    "logs/play.log",
+    "logs/launcher.log",
+    "larp-startup.log",
+];
+
+#[derive(Clone, Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct LaunchStatus {
+    pub phase: &'static str,
+    pub exit_code: Option<i32>,
+    pub error: Option<String>,
+    pub root: Option<String>,
+}
+
+impl Default for LaunchStatus {
+    fn default() -> Self {
+        Self {
+            phase: "idle",
+            exit_code: None,
+            error: None,
+            root: None,
+        }
+    }
+}
+
+#[derive(Clone, Default)]
+pub struct LaunchManager {
+    state: Arc<Mutex<LaunchStatus>>,
+}
+
+impl LaunchManager {
+    pub fn status(&self) -> LaunchStatus {
+        self.state
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .clone()
+    }
+
+    fn begin(&self, root: &str) -> Result<(), ()> {
+        let mut state = self.state.lock().unwrap_or_else(PoisonError::into_inner);
+        if state.phase == "running" {
+            return Err(());
+        }
+        *state = LaunchStatus {
+            phase: "running",
+            exit_code: None,
+            error: None,
+            root: Some(root.to_owned()),
+        };
+        Ok(())
+    }
+
+    fn record_exit(&self, exit_code: Option<i32>, error: Option<String>) {
+        let mut state = self.state.lock().unwrap_or_else(PoisonError::into_inner);
+        let success = error.is_none() && exit_code == Some(0);
+        state.phase = if success { "exited" } else { "failed" };
+        state.exit_code = exit_code;
+        state.error = error;
+    }
+
+    fn fail_before_start(&self, message: String) {
+        let mut state = self.state.lock().unwrap_or_else(PoisonError::into_inner);
+        state.phase = "failed";
+        state.exit_code = None;
+        state.error = Some(message);
+    }
+}
+
+#[derive(Debug)]
+pub enum LaunchStartError {
+    Plan(SobiaError),
+    AlreadyRunning,
+    Spawn(String),
+}
+
+#[derive(Clone, Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct LaunchLogExcerpt {
+    pub file: String,
+    pub content: String,
+}
+
+/// Start the official LMB headless launcher and watch it without showing a
+/// console or native launcher window.
+pub fn start(manager: &LaunchManager, root: &str) -> Result<LaunchStatus, LaunchStartError> {
+    let install = inspect_install(Path::new(root));
+    if !install.supported {
+        return Err(LaunchStartError::Plan(SobiaError::LaunchUnavailable {
+            reason: install.read_only_reason.unwrap_or_else(|| {
+                "Sobia only launches installs that match its verified LMB compatibility contract."
+                    .into()
+            }),
+        }));
+    }
+    let plan = launch_plan(Path::new(root)).map_err(LaunchStartError::Plan)?;
+    manager
+        .begin(&plan.cwd)
+        .map_err(|()| LaunchStartError::AlreadyRunning)?;
+
+    match spawn(&plan) {
+        Ok(mut child) => {
+            let waiting = manager.clone();
+            let watcher = std::thread::Builder::new()
+                .name("sobia-lmb-wait".into())
+                .spawn(move || {
+                    let outcome = child.wait();
+                    match outcome {
+                        Ok(status) if status.success() => {
+                            waiting.record_exit(status.code(), None);
+                        }
+                        Ok(status) => {
+                            let code = status.code();
+                            let message = code.map_or_else(
+                                || "LMB closed without a normal exit code. Check the launch log."
+                                    .to_owned(),
+                                |code| {
+                                    format!(
+                                        "LMB exited with code {code}. Check the launch log for the cause."
+                                    )
+                                },
+                            );
+                            waiting.record_exit(code, Some(message));
+                        }
+                        Err(error) => {
+                            waiting.record_exit(
+                                None,
+                                Some(format!("Sobia lost track of the LMB process: {error}")),
+                            );
+                        }
+                    }
+                });
+            match watcher {
+                Ok(_) => Ok(manager.status()),
+                Err(error) => {
+                    // The child handle moved into the failed thread closure;
+                    // the OS process is still valid, but without a waiter its
+                    // state cannot be reported honestly. Mark the launch as
+                    // failed and keep the diagnostic specific.
+                    manager.fail_before_start(format!(
+                        "Sobia could not start its process watcher: {error}"
+                    ));
+                    Err(LaunchStartError::Spawn(format!(
+                        "Sobia could not start its process watcher: {error}"
+                    )))
+                }
+            }
+        }
+        Err(error) => {
+            let message = format!("Sobia could not start LMB's headless launcher: {error}");
+            manager.fail_before_start(message.clone());
+            Err(LaunchStartError::Spawn(message))
+        }
+    }
+}
+
+fn spawn(plan: &LaunchPlan) -> std::io::Result<std::process::Child> {
+    let mut command = Command::new(&plan.program);
+    command
+        .args(&plan.args)
+        .current_dir(&plan.cwd)
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null());
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        // CREATE_NO_WINDOW: --play skips the native UI anyway, and this also
+        // ensures no console window can flash.
+        const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+        command.creation_flags(CREATE_NO_WINDOW);
+    }
+    command.spawn()
+}
+
+/// Return a bounded, read-only excerpt from the newest known LMB log.
+pub fn read_log(root: &Path) -> Option<LaunchLogExcerpt> {
+    let mut candidates: Vec<(SystemTime, String, PathBuf)> = ALLOWED_LOGS
+        .iter()
+        .filter_map(|relative| {
+            let path = root.join(relative);
+            let metadata = fs::metadata(&path).ok()?;
+            if !metadata.is_file() {
+                return None;
+            }
+            Some((metadata.modified().ok()?, (*relative).to_owned(), path))
+        })
+        .collect();
+    candidates.sort_by_key(|left| Reverse(left.0));
+    for (_, file, path) in candidates {
+        if let Ok(content) = read_tail(&path)
+            && !content.trim().is_empty()
+        {
+            return Some(LaunchLogExcerpt { file, content });
+        }
+    }
+    None
+}
+
+fn read_tail(path: &Path) -> std::io::Result<String> {
+    let mut file = File::open(path)?;
+    let length = file.metadata()?.len();
+    let start = length.saturating_sub(LOG_TAIL_BYTES);
+    file.seek(SeekFrom::Start(start))?;
+    let mut bytes = Vec::new();
+    file.read_to_end(&mut bytes)?;
+    if start > 0 {
+        // Drop a possibly partial first line rather than starting mid-word.
+        if let Some(newline) = bytes.iter().position(|byte| *byte == b'\n') {
+            bytes.drain(..=newline);
+        }
+    }
+    let text = String::from_utf8_lossy(&bytes);
+    let excerpt: String = text
+        .chars()
+        .rev()
+        .take(LOG_OUTPUT_CHARS)
+        .collect::<String>()
+        .chars()
+        .rev()
+        .collect();
+    Ok(excerpt)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_manager_allows_only_one_running_launch_and_records_outcomes() {
+        let manager = LaunchManager::default();
+        assert_eq!(manager.status().phase, "idle");
+        manager.begin("C:\\fixture").unwrap();
+        assert_eq!(manager.status().phase, "running");
+        assert!(manager.begin("C:\\fixture").is_err());
+
+        manager.record_exit(Some(0), None);
+        assert_eq!(manager.status().phase, "exited");
+        assert_eq!(manager.status().exit_code, Some(0));
+
+        manager.begin("C:\\fixture").unwrap();
+        manager.record_exit(Some(7), Some("failed".into()));
+        assert_eq!(manager.status().phase, "failed");
+        assert_eq!(manager.status().exit_code, Some(7));
+    }
+
+    #[test]
+    fn start_refuses_an_unverified_folder_without_touching_process_state() {
+        let directory = tempfile::tempdir().unwrap();
+        let manager = LaunchManager::default();
+        let error = start(&manager, &directory.path().to_string_lossy()).unwrap_err();
+        assert!(matches!(
+            error,
+            LaunchStartError::Plan(SobiaError::LaunchUnavailable { .. })
+        ));
+        assert_eq!(manager.status().phase, "idle");
+    }
+
+    #[test]
+    fn log_reader_ignores_unknown_files_and_reads_bounded_known_tails() {
+        let directory = tempfile::tempdir().unwrap();
+        fs::create_dir_all(directory.path().join("logs")).unwrap();
+        fs::write(directory.path().join("secret.log"), b"do not read").unwrap();
+        assert!(read_log(directory.path()).is_none());
+        fs::write(
+            directory.path().join("logs").join("play.log"),
+            "line one\nline two\n".as_bytes(),
+        )
+        .unwrap();
+        let excerpt = read_log(directory.path()).unwrap();
+        assert_eq!(excerpt.file, "logs/play.log");
+        assert!(excerpt.content.contains("line two"));
+        assert!(!excerpt.content.contains("do not read"));
+    }
+
+    #[test]
+    fn a_log_larger_than_the_tail_window_still_returns_a_small_excerpt() {
+        let directory = tempfile::tempdir().unwrap();
+        fs::write(
+            directory.path().join("larp-startup.log"),
+            format!("header\n{}\nfinal line\n", "x".repeat(30_000)),
+        )
+        .unwrap();
+        let excerpt = read_log(directory.path()).unwrap();
+        assert!(excerpt.content.contains("final line"));
+        assert!(excerpt.content.len() <= LOG_OUTPUT_CHARS);
+        assert!(excerpt.content.chars().count() <= LOG_OUTPUT_CHARS);
+        assert!(!excerpt.content.contains("header"));
+    }
+}

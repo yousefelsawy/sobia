@@ -21,5 +21,8 @@ sobia-lmb = { path = "../crates/sobia-lmb" }
 tauri = { version = "2.13.1", features = [] }
 tauri-plugin-dialog = "2.9.0"
 
+[dev-dependencies]
+tempfile = "3"
+
 [lints]
 workspace = true
