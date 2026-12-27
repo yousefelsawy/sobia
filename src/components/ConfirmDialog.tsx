@@ -1,4 +1,6 @@
-import { useEffect } from "react";
+import { useRef } from "react";
+
+import { useModalFocusTrap } from "../lib/useModalFocusTrap";
 
 interface ConfirmDialogProps {
   title: string;
@@ -17,16 +19,8 @@ export function ConfirmDialog({
   onConfirm,
   onCancel,
 }: ConfirmDialogProps) {
-  useEffect(() => {
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === "Escape") {
-        event.preventDefault();
-        onCancel();
-      }
-    };
-    window.addEventListener("keydown", onKeyDown);
-    return () => window.removeEventListener("keydown", onKeyDown);
-  }, [onCancel]);
+  const dialogRef = useRef<HTMLDivElement>(null);
+  useModalFocusTrap(dialogRef, onCancel);
 
   return (
     <div
@@ -37,8 +31,10 @@ export function ConfirmDialog({
       }}
     >
       <div
+        ref={dialogRef}
         className="confirm-dialog"
         role="alertdialog"
+        tabIndex={-1}
         aria-modal="true"
         aria-labelledby="confirm-title"
         aria-describedby="confirm-message"
@@ -47,10 +43,15 @@ export function ConfirmDialog({
         <h2 id="confirm-title">{title}</h2>
         <p id="confirm-message">{message}</p>
         <div className="confirm-dialog__actions">
-          <button type="button" className="button button--quiet" onClick={onCancel}>
+          <button
+            type="button"
+            className="button button--quiet"
+            data-autofocus="true"
+            onClick={onCancel}
+          >
             {cancelLabel}
           </button>
-          <button type="button" className="button button--primary" autoFocus onClick={onConfirm}>
+          <button type="button" className="button button--primary" onClick={onConfirm}>
             {confirmLabel}
           </button>
         </div>

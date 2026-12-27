@@ -1,8 +1,9 @@
 import { CornerDownLeft, Search, X } from "lucide-react";
-import { useMemo, useState, type KeyboardEvent } from "react";
+import { useMemo, useRef, useState, type KeyboardEvent } from "react";
 
 import { settingSearchText } from "../lib/format";
 import type { SettingsSnapshot, SettingView } from "../lib/types";
+import { useModalFocusTrap } from "../lib/useModalFocusTrap";
 
 interface SearchPaletteProps {
   snapshot: SettingsSnapshot;
@@ -18,6 +19,8 @@ interface Result {
 }
 
 export function SearchPalette({ snapshot, onClose, onSelect }: SearchPaletteProps) {
+  const dialogRef = useRef<HTMLDivElement>(null);
+  useModalFocusTrap(dialogRef, onClose);
   const [query, setQuery] = useState("");
   const [activeIndex, setActiveIndex] = useState(0);
   const all = useMemo<Result[]>(
@@ -59,10 +62,7 @@ export function SearchPalette({ snapshot, onClose, onSelect }: SearchPaletteProp
   };
 
   const handleKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
-    if (event.key === "Escape") {
-      event.preventDefault();
-      onClose();
-    } else if (event.key === "ArrowDown") {
+    if (event.key === "ArrowDown") {
       event.preventDefault();
       setActiveIndex((index) => (results.length === 0 ? 0 : (index + 1) % results.length));
     } else if (event.key === "ArrowUp") {
@@ -85,16 +85,18 @@ export function SearchPalette({ snapshot, onClose, onSelect }: SearchPaletteProp
       }}
     >
       <div
+        ref={dialogRef}
         className="search-dialog"
         role="dialog"
         aria-modal="true"
         aria-label="Search settings"
+        tabIndex={-1}
         onKeyDown={handleKeyDown}
       >
         <div className="search-input-row">
           <Search size={18} aria-hidden="true" />
           <input
-            autoFocus
+            data-autofocus="true"
             type="search"
             className="search-input"
             value={query}
