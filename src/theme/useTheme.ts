@@ -16,7 +16,9 @@ export interface ThemeController {
   theme: ThemeDefinition;
   state: ThemeState;
   contrastPasses: boolean;
+  previewing: boolean;
   selectTheme: (themeId: string) => void;
+  previewCustomTheme: (input: CustomThemeInput) => void;
   saveCustomTheme: (input: CustomThemeInput) => string | null;
   clearCustomTheme: () => void;
 }
@@ -32,37 +34,44 @@ export function applyTheme(theme: ThemeDefinition, root: HTMLElement = document.
 
 export function useTheme(): ThemeController {
   const [state, setState] = useState<ThemeState>(() => loadThemeState());
-  const theme = useMemo(() => resolveTheme(state), [state]);
+  const [preview, setPreview] = useState<ThemeDefinition | null>(null);
+  const storedTheme = useMemo(() => resolveTheme(state), [state]);
+  const theme = preview ?? storedTheme;
 
   useEffect(() => {
     applyTheme(theme);
+    if (preview) return;
     try {
       saveThemeState(state);
     } catch {
-      // Storage may be unavailable in private/headless contexts; the applied theme still works.
+      // Storage can be unavailable in hardened/private contexts; applying still works.
     }
-  }, [state, theme]);
+  }, [preview, state, theme]);
 
   const selectTheme = useCallback((themeId: string) => {
+    setPreview(null);
     setState((current) => ({ ...current, themeId }));
+  }, []);
+
+  const previewCustomTheme = useCallback((input: CustomThemeInput) => {
+    setPreview(buildCustomTheme(input));
   }, []);
 
   const saveCustomTheme = useCallback((input: CustomThemeInput): string | null => {
     const issue = validateCustomTheme(input);
     if (issue) return issue;
     const candidate = buildCustomTheme(input);
-    const failing = evaluateThemeContrast(candidate.colors).filter(
-      (check) =>
-        !check.passes && ["secondary-surface", "muted-surface", "ink-accent"].includes(check.id),
-    );
+    const failing = evaluateThemeContrast(candidate.colors).filter((check) => !check.passes);
     if (failing.length > 0) {
-      return "One or more text contrasts are too low. Adjust the text or surface color first.";
+      return "One or more contrasts are too low. Adjust the text, surface, or accent color first.";
     }
+    setPreview(null);
     setState({ themeId: "custom", custom: input });
     return null;
   }, []);
 
   const clearCustomTheme = useCallback(() => {
+    setPreview(null);
     setState({ themeId: "obsidian-amethyst" });
   }, []);
 
@@ -70,7 +79,9 @@ export function useTheme(): ThemeController {
     theme,
     state,
     contrastPasses: evaluateThemeContrast(theme.colors).every((check) => check.passes),
+    previewing: preview !== null,
     selectTheme,
+    previewCustomTheme,
     saveCustomTheme,
     clearCustomTheme,
   };
