@@ -16,10 +16,12 @@
     "lint": "eslint . --max-warnings=0",
     "format": "prettier --check .",
     "format:write": "prettier --write .",
+    "notices": "node scripts/generate-third-party-notices.mjs",
+    "notices:check": "node scripts/generate-third-party-notices.mjs --check",
     "test": "vitest run",
     "test:watch": "vitest",
     "test:e2e": "playwright test",
-    "check": "npm run typecheck && npm run lint && npm run test && npm run build && npm run format",
+    "check": "npm run typecheck && npm run lint && npm run test && npm run build && npm run format && npm run notices:check",
     "tauri": "tauri"
   },
   "dependencies": {

@@ -11,17 +11,44 @@ Larp More Better maintainers, Rockstar Games, or any game publisher.
   install and invokes LMB's own headless launch path. It does not bundle the LMB
   runtime. Any incorporated source is identified below and in the relevant
   files, with the upstream copyright and license retained.
-The user-supplied reference screenshots informed only high-level layout ideas:
-a dense settings rail, a focused detail card, and a clear Play action. Sobia's
-visual identity, wording, icons, bundled fonts, and default palette are
-original. No third-party code, logos, artwork, or brand assets were taken from
-those screenshots.
+- **User-supplied layout references.** The reference screenshots informed only
+  high-level layout ideas: a dense settings area, a focused detail card, and a
+  clear Play action. Sobia's visual identity, wording, layout, and default
+  palette are original. Icons and bundled fonts come from the credited
+  third-party projects below. No third-party code, logos, artwork, or brand
+  assets were taken from those screenshots.
 
 ## Software
 
-Sobia uses [Tauri](https://tauri.app/) (Apache-2.0 or MIT), React (MIT), Vite
-(MIT), Rust crates, and npm packages. Exact locked versions and license texts
-are recorded in the repository's generated dependency notice before release.
+Sobia vendors a small snapshot of LMB's pure
+[`larp-settings-core`](https://github.com/larp-more-better/larp-more-better/tree/v0.9.1/launcher/crates/larp-settings-core)
+crate at tag `v0.9.1` for parsing, metadata, presets, and contract tests. Its
+provenance, GPL-3.0-or-later license, the one compatibility-token modification,
+and rustfmt-only changes to three other Rust files are recorded in
+[`third_party/lmb/UPSTREAM.md`](third_party/lmb/UPSTREAM.md). No LMB runtime
+binaries are bundled.
+
+Sobia uses [Tauri](https://tauri.app/) and its official dialog/API packages
+(MIT or Apache-2.0), React and React DOM (MIT), Vite (MIT), TypeScript
+(Apache-2.0), Vitest (MIT), Playwright (Apache-2.0), Lucide icons (ISC),
+Manrope and JetBrains Mono via Fontsource (SIL OFL-1.1), Rust crates under
+their respective licenses (the current Windows graph includes MIT,
+Apache-2.0, MPL-2.0, Unicode-3.0, Zlib, BSD, and Unlicense terms), and npm
+packages pinned in `package-lock.json`.
+
+[`THIRD_PARTY_NOTICES.txt`](THIRD_PARTY_NOTICES.txt) is the generated,
+human-readable inventory of the 226 resolved Rust packages for the Windows x64
+normal/build graph and the 10-package runtime npm closure, with 146 unique
+license texts. It is produced by `npm run notices` from local package sources.
+Six crates.io archives omit their license files; their upstream project texts
+are supplied under [`scripts/licenses/`](scripts/licenses/README.md) or reused
+from another package in the same project. Run `npm run notices` after changing
+dependencies; `npm run notices:check` fails if the checked-in notice is stale.
+Development-only npm packages and non-Windows Rust targets are outside this
+inventory. Any future binary installer must ship this notice and the notices
+required by its bundler. Source-level attribution for the upstream snapshot is
+in [`third_party/lmb/UPSTREAM.md`](third_party/lmb/UPSTREAM.md), beside the
+retained GPL license copy.
 
 The full license for Sobia is in [LICENSE](LICENSE), and the project is
 copyright 2026 Sobia contributors.

@@ -82,11 +82,26 @@ overflow at 1080×760. Screenshots are saved under ignored
 ### Build checks
 
 - `npm run check`: TypeScript strict check, ESLint, all Vitest tests, Vite
-  production build, and Prettier check.
+  production build, Prettier check, and a deterministic third-party notice
+  freshness check.
 - `cargo fmt --all -- --check` and
   `cargo clippy --workspace --all-targets -- -D warnings`.
 - `npx tauri build --debug --no-bundle` builds the native debug app at
   `target/debug/sobia.exe`. A signed/release bundle has not been produced yet.
+
+### License notices
+
+`npm run notices` regenerates [`THIRD_PARTY_NOTICES.txt`](../THIRD_PARTY_NOTICES.txt)
+from `package-lock.json`, installed runtime npm packages, `Cargo.lock`, and
+Cargo registry sources for the resolved Windows x64 normal/build graph. The
+current output covers 226 Rust packages and 10 runtime npm packages with 146
+unique license texts; every included package has a text reference. Six crates
+whose published archives omit license files use upstream project texts copied
+under [`scripts/licenses/`](../scripts/licenses/README.md). The generator is
+deterministic (`npm run notices:check`), and development-only npm packages plus
+non-Windows targets are intentionally outside this source distribution
+inventory. Binary packaging still must ship the notice and any additional
+notices required by the bundler.
 
 ## Still required before release
 
