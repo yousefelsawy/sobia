@@ -93,6 +93,21 @@ function conservativeRunningLaunch(root: string | null): LaunchStatus {
   return { phase: "running", exitCode: null, error: null, root };
 }
 
+function settingIdFromPath(path: string[]): string | null {
+  if (path.length !== 2) return path.join(".");
+  const [section, key] = path;
+  if (section === "overrides") {
+    const hdrIds: Record<string, string> = {
+      LARP_HDR_PAPER_WHITE: "hdr.hud-paper-white",
+      LARP_HDR_GAME_NITS: "hdr.scene-paper-white",
+      LARP_HDR_FLARE: "hdr.black-floor",
+    };
+    const mapped = hdrIds[key!.trim().toUpperCase()];
+    if (mapped) return mapped;
+  }
+  return `${section}.${key}`;
+}
+
 export default function App({ bridge = defaultBridge }: AppProps) {
   const theme = useTheme();
   const [reducedMotion, setReducedMotionState] = useState<boolean | null>(() =>
@@ -518,7 +533,7 @@ export default function App({ bridge = defaultBridge }: AppProps) {
     const owningSetting =
       focused instanceof Element ? focused.closest<HTMLElement>("[data-setting-id]") : null;
     focusFallbackSetting.current =
-      owningSetting?.dataset.settingId ?? changes[0]?.path.join(".") ?? null;
+      owningSetting?.dataset.settingId ?? (changes[0] ? settingIdFromPath(changes[0].path) : null);
     const undo = previousValues(current, changes);
     setBusy(true);
     try {

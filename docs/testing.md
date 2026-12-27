@@ -54,12 +54,13 @@ and it does not launch LMB or the game.
 
 ### Frontend
 
-`npm test` currently runs **38 Vitest tests** in five files:
+`npm test` currently runs **39 Vitest tests** in six files:
 
 - 13 color/contrast/WCAG unit tests (including semantic status colors on
   custom raw and tinted surfaces) and 3 theme-storage tests;
 - 4 synthetic demo-bridge tests (typed snapshot, independent HDR update,
   stale-revision rejection, startup-override reset);
+- 2 setting-control tests for editable and read-only unset raw booleans;
 - 9 React integration tests: overview, editing HUD without touching scene or
   floor, focus staying in a numeric control after Enter, Escape cancelling an
   invalid draft, Changed revert with confirmation, `Ctrl+K` search focusing the
