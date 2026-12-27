@@ -152,7 +152,7 @@ describe("official LMB launch flow", () => {
     expect(problem).toHaveTextContent("access denied");
     expect(screen.getByRole("button", { name: "Play via LMB" })).toBeEnabled();
     expect(screen.getByRole("button", { name: /Change LMB folder/ })).toBeEnabled();
-    expect(harness.launchStatus).not.toHaveBeenCalled();
+    expect(harness.launchStatus).toHaveBeenCalledTimes(1); // boot state check only
   });
 
   it("adds peak brightness to the HDR studio and captures the active main display value", async () => {
@@ -200,5 +200,41 @@ describe("official LMB launch flow", () => {
     expect(
       screen.queryByText(/Peak brightness captured from main display/),
     ).not.toBeInTheDocument();
+  });
+
+  it("re-attaches to a running managed launch after the renderer boots again", async () => {
+    const harness = createHarness();
+    harness.setLaunchState({ phase: "running", exitCode: null, error: null, root: ROOT });
+    const user = userEvent.setup();
+    await openNativeApp(harness);
+
+    expect(await screen.findByText("LMB is running")).toBeVisible();
+    expect(await screen.findByRole("button", { name: "Running via LMB" })).toBeDisabled();
+    const nav = screen.getByRole("navigation", { name: "LMB settings" });
+    await user.click(within(nav).getByRole("button", { name: "Display & HDR" }));
+    expect(screen.getByRole("spinbutton", { name: "HUD paper white" })).toBeDisabled();
+    expect(harness.startLaunch).not.toHaveBeenCalled();
+
+    harness.setLaunchState({ phase: "exited", exitCode: 0, error: null, root: ROOT });
+    expect(await screen.findByText("Ready to launch", {}, { timeout: 3500 })).toBeVisible();
+    expect(screen.getByRole("button", { name: "Play via LMB" })).toBeEnabled();
+  });
+
+  it("treats a launchInProgress refusal as reattachment rather than a terminal failure", async () => {
+    const harness = createHarness();
+    const user = userEvent.setup();
+    await openNativeApp(harness);
+    harness.setLaunchState({ phase: "running", exitCode: null, error: null, root: ROOT });
+    harness.startLaunch.mockRejectedValueOnce({
+      code: "launchInProgress",
+      message: "already running",
+    });
+    await user.click(screen.getByRole("button", { name: "Play via LMB" }));
+
+    expect(
+      await screen.findByText("LMB is already running. Reattached to its session."),
+    ).toBeVisible();
+    expect(await screen.findByRole("button", { name: "Running via LMB" })).toBeDisabled();
+    expect(screen.queryByRole("alert", { name: "Launch problem" })).not.toBeInTheDocument();
   });
 });

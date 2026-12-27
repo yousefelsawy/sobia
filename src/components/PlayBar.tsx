@@ -13,16 +13,16 @@ interface PlayBarProps {
 
 export function PlayBar({ snapshot, busy, launching, preview, onPlay, onReload }: PlayBarProps) {
   const running = snapshot.locked || launching;
-  const status =
-    launching && !snapshot.locked
-      ? "Starting LMB…"
-      : running
-        ? "LMB is running"
-        : busy
-          ? "Saving…"
-          : snapshot.editable
-            ? "Ready to launch"
-            : "Read-only settings";
+  const starting = launching && !snapshot.locked;
+  const status = starting
+    ? "Starting LMB…"
+    : running
+      ? "LMB is running"
+      : busy
+        ? "Saving…"
+        : snapshot.editable
+          ? "Ready to launch"
+          : "Read-only settings";
   const supported = snapshot.install.isLmb && snapshot.install.supported;
   const playDisabled =
     !onPlay || busy || running || !snapshot.install.launcherPresent || !supported;
@@ -65,7 +65,7 @@ export function PlayBar({ snapshot, busy, launching, preview, onPlay, onReload }
         }
       >
         <Play size={18} fill="currentColor" aria-hidden="true" />
-        <span>{launching ? "Starting…" : running ? "Running" : "Play"}</span>
+        <span>{starting ? "Starting…" : running ? "Running" : "Play"}</span>
         <span className="play-button__meta">via LMB</span>
       </button>
     </footer>
