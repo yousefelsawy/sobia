@@ -1,0 +1,583 @@
+use std::fs::{self, OpenOptions};
+use std::io::Write;
+use std::path::PathBuf;
+
+use serde_json::{Value, json};
+use sobia_lmb::{
+    SUPPORTED_LMB_VERSION, SettingChange, SettingKind, SettingView, SettingsSnapshot, SobiaError,
+    apply_changes, inspect_install, load_snapshot, reset_hdr_overrides,
+};
+use tempfile::TempDir;
+
+const BASE_CONFIG: &str = r#"[meta]
+launcher_preset = "ps5_pro"
+
+[display]
+hdr = true
+hdr_peak_nits = 1532
+hdr_tonemap = "psychov"
+
+[graphics]
+upscaler = "dlss"
+upscaler_mode = "balanced"
+
+[overrides]
+LARP_HDR_PAPER_WHITE = "120"
+"#;
+
+fn fixture(config: &str, version: &str) -> TempDir {
+    let directory = tempfile::tempdir().unwrap();
+    fs::write(
+        directory.path().join("release-manifest.json"),
+        serde_json::to_vec(&json!({ "version": version })).unwrap(),
+    )
+    .unwrap();
+    fs::write(directory.path().join("larp-launcher.exe"), b"MZ-test-stub").unwrap();
+    fs::write(directory.path().join("lmb.toml"), config).unwrap();
+    directory
+}
+
+fn backups(directory: &TempDir) -> PathBuf {
+    directory.path().join("sobia-app-data").join("backups")
+}
+
+fn change(path: &[&str], value: Value) -> SettingChange {
+    SettingChange {
+        path: path.iter().map(|part| (*part).to_owned()).collect(),
+        value: Some(value),
+    }
+}
+
+fn remove(path: &[&str]) -> SettingChange {
+    SettingChange {
+        path: path.iter().map(|part| (*part).to_owned()).collect(),
+        value: None,
+    }
+}
+
+fn hdr_change(field: &str, value: Value) -> SettingChange {
+    let key = match field {
+        "hud-paper-white" => "LARP_HDR_PAPER_WHITE",
+        "scene-paper-white" => "LARP_HDR_GAME_NITS",
+        "black-floor" => "LARP_HDR_FLARE",
+        other => panic!("unknown HDR field {other}"),
+    };
+    change(&["overrides", key], value)
+}
+
+fn setting<'a>(snapshot: &'a SettingsSnapshot, id: &str) -> &'a SettingView {
+    snapshot
+        .pages
+        .iter()
+        .flat_map(|page| &page.sections)
+        .flat_map(|section| &section.settings)
+        .find(|setting| setting.id == id)
+        .unwrap_or_else(|| panic!("missing setting {id}"))
+}
+
+fn read_config(directory: &TempDir) -> String {
+    fs::read_to_string(directory.path().join("lmb.toml")).unwrap()
+}
+
+#[test]
+fn discovers_the_verified_install_contract() {
+    let directory = fixture(BASE_CONFIG, SUPPORTED_LMB_VERSION);
+    let info = inspect_install(directory.path());
+    assert!(info.is_lmb);
+    assert!(info.supported);
+    assert_eq!(info.version.as_deref(), Some("0.9.1"));
+    assert_eq!(info.supported_contract, "0.9.1");
+    assert_eq!(info.read_only_reason, None);
+}
+
+#[test]
+fn builds_readable_pages_an_honest_baseline_and_the_hdr_split() {
+    let directory = fixture(BASE_CONFIG, SUPPORTED_LMB_VERSION);
+    let snapshot = load_snapshot(directory.path()).unwrap();
+
+    assert!(snapshot.editable);
+    assert!(!snapshot.locked);
+    assert_eq!(snapshot.baseline.preset_id.as_deref(), Some("ps5_pro"));
+    assert!(snapshot.baseline.summary.contains("PS5 Pro"));
+    assert_eq!(
+        snapshot
+            .pages
+            .iter()
+            .map(|page| page.id.as_str())
+            .collect::<Vec<_>>(),
+        [
+            "graphics", "display", "controls", "hud", "launch", "advanced"
+        ]
+    );
+    assert!(snapshot.changed_count > 0);
+    assert_eq!(
+        snapshot.changed_count,
+        snapshot
+            .pages
+            .iter()
+            .flat_map(|page| &page.sections)
+            .flat_map(|section| &section.settings)
+            .filter(|setting| setting.modified)
+            .count()
+    );
+
+    let hud = setting(&snapshot, "hdr.hud-paper-white");
+    let scene = setting(&snapshot, "hdr.scene-paper-white");
+    let floor = setting(&snapshot, "hdr.black-floor");
+    assert_eq!(hud.value, json!(120));
+    assert_eq!(hud.baseline, json!(203));
+    assert_eq!(hud.kind, SettingKind::Integer);
+    assert_eq!(hud.unit.as_deref(), Some("nits"));
+    assert!(hud.modified);
+    assert_eq!(scene.value, json!(203));
+    assert!(!scene.modified);
+    assert_eq!(floor.value, json!(0.0));
+    assert!(!floor.modified);
+
+    let hdr = &snapshot.hdr;
+    assert!(hdr.enabled);
+    assert_eq!(hdr.tonemap, "psychov");
+    assert_eq!(hdr.peak_nits, 1532);
+    assert_eq!(hdr.hud_paper_white, 120);
+    assert_eq!(hdr.scene_paper_white, 203);
+    assert_eq!(hdr.black_floor, 0.0);
+    assert!(hdr.hud_overridden);
+    assert!(!hdr.scene_overridden);
+    assert!(!hdr.black_floor_overridden);
+    assert!(hdr.overrides_active);
+    assert!(hdr.notes.iter().any(|note| note.contains("120")));
+
+    // The coupled live field is deliberately not exposed as an editable row.
+    let all_ids: Vec<&str> = snapshot
+        .pages
+        .iter()
+        .flat_map(|page| &page.sections)
+        .flat_map(|section| &section.settings)
+        .map(|setting| setting.id.as_str())
+        .collect();
+    assert!(!all_ids.contains(&"display.hdr_paper_white"));
+    assert!(!all_ids.contains(&"meta.profile"));
+}
+
+#[test]
+fn apply_preserves_comments_unknowns_line_endings_and_backs_up_the_original() {
+    let original = "# hand-edited note\r\n[display]\r\nhdr = true # keep this comment\r\n\r\n[future]\r\nkeep = 'yes'\r\n";
+    let directory = fixture(original, SUPPORTED_LMB_VERSION);
+    let before = load_snapshot(directory.path()).unwrap();
+
+    let after = apply_changes(
+        directory.path(),
+        &before.revision,
+        &[change(&["display", "hdr"], json!(false))],
+        &backups(&directory),
+    )
+    .unwrap();
+
+    let text = read_config(&directory);
+    assert!(text.starts_with("# hand-edited note\r\n"));
+    assert!(text.contains("hdr = false # keep this comment\r\n"));
+    assert!(text.contains("[future]\r\nkeep = 'yes'\r\n"));
+    assert!(!text.replace("\r\n", "").contains('\n'));
+    assert!(after.editable);
+    assert_ne!(after.revision, before.revision);
+    assert_eq!(setting(&after, "display.hdr").value, json!(false));
+    assert!(!setting(&after, "display.hdr").modified);
+
+    let files: Vec<PathBuf> = fs::read_dir(backups(&directory))
+        .unwrap()
+        .map(|entry| entry.unwrap().path())
+        .collect();
+    assert_eq!(files.len(), 1);
+    assert_eq!(fs::read_to_string(&files[0]).unwrap(), original);
+}
+
+#[test]
+fn revision_conflicts_and_bad_inputs_never_write() {
+    let directory = fixture(BASE_CONFIG, SUPPORTED_LMB_VERSION);
+    let before = load_snapshot(directory.path()).unwrap();
+    let original_bytes = fs::read(directory.path().join("lmb.toml")).unwrap();
+
+    let stale = apply_changes(
+        directory.path(),
+        "0000000000000000000000000000000000000000000000000000000000000000",
+        &[change(&["display", "hdr"], json!(false))],
+        &backups(&directory),
+    )
+    .unwrap_err();
+    assert!(matches!(stale, SobiaError::StaleRevision { .. }));
+
+    let invalid = apply_changes(
+        directory.path(),
+        &before.revision,
+        &[change(&["display", "hdr"], json!("yes"))],
+        &backups(&directory),
+    )
+    .unwrap_err();
+    assert!(matches!(invalid, SobiaError::InvalidValue { .. }));
+
+    let unknown = apply_changes(
+        directory.path(),
+        &before.revision,
+        &[change(&["meta", "secret"], json!("nope"))],
+        &backups(&directory),
+    )
+    .unwrap_err();
+    assert!(matches!(unknown, SobiaError::UnknownSetting { .. }));
+
+    let duplicate = apply_changes(
+        directory.path(),
+        &before.revision,
+        &[
+            change(&["display", "hdr"], json!(false)),
+            change(&["display", "hdr"], json!(true)),
+        ],
+        &backups(&directory),
+    )
+    .unwrap_err();
+    assert!(matches!(duplicate, SobiaError::DuplicateChange { .. }));
+
+    assert!(matches!(
+        apply_changes(
+            directory.path(),
+            &before.revision,
+            &[],
+            &backups(&directory)
+        )
+        .unwrap_err(),
+        SobiaError::NoChanges
+    ));
+    assert_eq!(
+        fs::read(directory.path().join("lmb.toml")).unwrap(),
+        original_bytes
+    );
+    assert!(!backups(&directory).exists());
+}
+
+#[test]
+fn changing_hud_or_scene_keeps_the_other_luminance_and_black_floor_untouched() {
+    let directory = fixture(BASE_CONFIG, SUPPORTED_LMB_VERSION);
+    let first = load_snapshot(directory.path()).unwrap();
+    assert_eq!(first.hdr.hud_paper_white, 120);
+    assert_eq!(first.hdr.scene_paper_white, 203);
+
+    let second = apply_changes(
+        directory.path(),
+        &first.revision,
+        &[hdr_change("scene-paper-white", json!(185))],
+        &backups(&directory),
+    )
+    .unwrap();
+    assert_eq!(second.hdr.hud_paper_white, 120);
+    assert_eq!(second.hdr.scene_paper_white, 185);
+    assert_eq!(second.hdr.black_floor, 0.0);
+    assert!(second.hdr.hud_overridden);
+    assert!(second.hdr.scene_overridden);
+    assert!(!second.hdr.black_floor_overridden);
+    assert!(!read_config(&directory).contains("LARP_HDR_FLARE"));
+
+    let third = apply_changes(
+        directory.path(),
+        &second.revision,
+        &[hdr_change("hud-paper-white", json!(130))],
+        &backups(&directory),
+    )
+    .unwrap();
+    assert_eq!(third.hdr.hud_paper_white, 130);
+    assert_eq!(third.hdr.scene_paper_white, 185);
+    assert_eq!(third.hdr.black_floor, 0.0);
+
+    let fourth = apply_changes(
+        directory.path(),
+        &third.revision,
+        &[hdr_change("black-floor", json!(0.05))],
+        &backups(&directory),
+    )
+    .unwrap();
+    assert_eq!(fourth.hdr.black_floor, 0.05);
+    assert_eq!(fourth.hdr.hud_paper_white, 130);
+    assert_eq!(fourth.hdr.scene_paper_white, 185);
+
+    let reset =
+        reset_hdr_overrides(directory.path(), &fourth.revision, &backups(&directory)).unwrap();
+    let text = read_config(&directory);
+    assert!(!text.contains("LARP_HDR_PAPER_WHITE"));
+    assert!(!text.contains("LARP_HDR_GAME_NITS"));
+    assert!(!text.contains("LARP_HDR_FLARE"));
+    assert_eq!(reset.hdr.hud_paper_white, 203);
+    assert_eq!(reset.hdr.scene_paper_white, 203);
+    assert_eq!(reset.hdr.black_floor, 0.0);
+    assert!(!reset.hdr.overrides_active);
+}
+
+#[test]
+fn hdr_values_are_validated_before_anything_is_written() {
+    let directory = fixture("[display]\nhdr = true\n", SUPPORTED_LMB_VERSION);
+    let before = load_snapshot(directory.path()).unwrap();
+    let original = fs::read(directory.path().join("lmb.toml")).unwrap();
+    for (field, value) in [
+        ("hud-paper-white", json!(79)),
+        ("hud-paper-white", json!(501)),
+        ("hud-paper-white", json!(120.5)),
+        ("scene-paper-white", json!("203")),
+        ("black-floor", json!(-0.005)),
+        ("black-floor", json!(1.005)),
+        ("black-floor", json!(0.002)),
+    ] {
+        let error = apply_changes(
+            directory.path(),
+            &before.revision,
+            &[hdr_change(field, value)],
+            &backups(&directory),
+        )
+        .unwrap_err();
+        assert!(
+            matches!(error, SobiaError::InvalidValue { .. }),
+            "{field}: {error}"
+        );
+    }
+    assert_eq!(
+        fs::read(directory.path().join("lmb.toml")).unwrap(),
+        original
+    );
+    assert!(!backups(&directory).exists());
+
+    for (field, value) in [
+        ("hud-paper-white", json!(80)),
+        ("scene-paper-white", json!(500)),
+        ("black-floor", json!(0.005)),
+    ] {
+        let current = load_snapshot(directory.path()).unwrap();
+        let after = apply_changes(
+            directory.path(),
+            &current.revision,
+            &[hdr_change(field, value)],
+            &backups(&directory),
+        )
+        .unwrap();
+        assert!(setting(&after, &format!("hdr.{field}")).modified);
+    }
+}
+
+#[test]
+fn raw_block_values_are_typed_options_and_removal_restores_inherited_default() {
+    let directory = fixture("[display]\nhdr = true\n", SUPPORTED_LMB_VERSION);
+    let before = load_snapshot(directory.path()).unwrap();
+    let view = setting(&before, "raw_block.texture_quality");
+    assert_eq!(view.kind, SettingKind::Select);
+    assert_eq!(view.value, Value::Null);
+    assert_eq!(view.baseline, Value::Null);
+    assert!(view.options.iter().any(|option| option.value == "ultra"));
+    assert!(!view.modified);
+
+    let invalid = apply_changes(
+        directory.path(),
+        &before.revision,
+        &[change(&["raw_block", "texture_quality"], json!("melted"))],
+        &backups(&directory),
+    )
+    .unwrap_err();
+    assert!(matches!(invalid, SobiaError::InvalidValue { .. }));
+
+    let after = apply_changes(
+        directory.path(),
+        &before.revision,
+        &[change(&["raw_block", "texture_quality"], json!("ultra"))],
+        &backups(&directory),
+    )
+    .unwrap();
+    let text = read_config(&directory);
+    assert!(text.contains("texture_quality = \"ultra\""));
+    let view = setting(&after, "raw_block.texture_quality");
+    assert_eq!(view.value, json!("ultra"));
+    assert_eq!(view.baseline, Value::Null);
+    assert!(view.modified);
+
+    let restored = apply_changes(
+        directory.path(),
+        &after.revision,
+        &[remove(&["raw_block", "texture_quality"])],
+        &backups(&directory),
+    )
+    .unwrap();
+    assert!(!read_config(&directory).contains("texture_quality"));
+    let view = setting(&restored, "raw_block.texture_quality");
+    assert_eq!(view.value, Value::Null);
+    assert!(!view.modified);
+}
+
+#[test]
+fn lock_is_shared_with_lmb_and_blocks_snapshot_and_writes() {
+    let directory = fixture(BASE_CONFIG, SUPPORTED_LMB_VERSION);
+    let before = load_snapshot(directory.path()).unwrap();
+    let lock_path = directory.path().join(".launcher-start.lock");
+    let held = OpenOptions::new()
+        .read(true)
+        .write(true)
+        .create(true)
+        .truncate(false)
+        .open(&lock_path)
+        .unwrap();
+    held.try_lock().unwrap();
+
+    let locked = load_snapshot(directory.path()).unwrap();
+    assert!(locked.locked);
+    assert_eq!(
+        locked
+            .notices
+            .iter()
+            .filter(|notice| notice.id == "lmb-lock")
+            .count(),
+        1
+    );
+    let blocked = apply_changes(
+        directory.path(),
+        &before.revision,
+        &[change(&["display", "hdr"], json!(false))],
+        &backups(&directory),
+    )
+    .unwrap_err();
+    assert!(matches!(blocked, SobiaError::Locked));
+    assert_eq!(read_config(&directory), BASE_CONFIG);
+
+    drop(held);
+    let available = load_snapshot(directory.path()).unwrap();
+    assert!(!available.locked);
+    apply_changes(
+        directory.path(),
+        &available.revision,
+        &[change(&["display", "hdr"], json!(false))],
+        &backups(&directory),
+    )
+    .unwrap();
+}
+
+#[test]
+fn unknown_lmb_versions_are_visible_but_strictly_read_only() {
+    let directory = fixture(BASE_CONFIG, "0.10.0");
+    let snapshot = load_snapshot(directory.path()).unwrap();
+    assert_eq!(snapshot.install.version.as_deref(), Some("0.10.0"));
+    assert!(!snapshot.install.supported);
+    assert!(!snapshot.editable);
+    assert!(
+        snapshot
+            .read_only_reason
+            .as_deref()
+            .unwrap()
+            .contains("0.9.1")
+    );
+    assert!(
+        snapshot
+            .pages
+            .iter()
+            .flat_map(|page| &page.sections)
+            .flat_map(|section| &section.settings)
+            .all(|setting| !setting.editable)
+    );
+    let error = apply_changes(
+        directory.path(),
+        &snapshot.revision,
+        &[change(&["display", "hdr"], json!(false))],
+        &backups(&directory),
+    )
+    .unwrap_err();
+    assert!(matches!(error, SobiaError::ReadOnly { .. }));
+    assert_eq!(read_config(&directory), BASE_CONFIG);
+}
+
+#[test]
+fn lenient_lmb_syntax_is_rendered_read_only_not_rewritten() {
+    let directory = fixture(
+        "; legacy comment\n[display]\nhdr = on\n",
+        SUPPORTED_LMB_VERSION,
+    );
+    let snapshot = load_snapshot(directory.path()).unwrap();
+    assert!(!snapshot.editable);
+    assert!(snapshot.read_only_reason.is_some());
+    assert_eq!(setting(&snapshot, "display.hdr").value, json!(true));
+    let error = apply_changes(
+        directory.path(),
+        &snapshot.revision,
+        &[change(&["display", "hdr"], json!(false))],
+        &backups(&directory),
+    )
+    .unwrap_err();
+    assert!(matches!(error, SobiaError::DocumentNotEditable { .. }));
+    assert_eq!(
+        read_config(&directory),
+        "; legacy comment\n[display]\nhdr = on\n"
+    );
+}
+
+#[test]
+fn write_replaces_atomically_and_never_leaves_a_temp_file_behind() {
+    let directory = fixture(BASE_CONFIG, SUPPORTED_LMB_VERSION);
+    let before = load_snapshot(directory.path()).unwrap();
+    let after = apply_changes(
+        directory.path(),
+        &before.revision,
+        &[change(&["graphics", "upscaler_mode"], json!("quality"))],
+        &backups(&directory),
+    )
+    .unwrap();
+    assert_eq!(
+        setting(&after, "graphics.upscaler_mode").value,
+        json!("quality")
+    );
+    let temporary: Vec<_> = fs::read_dir(directory.path())
+        .unwrap()
+        .filter_map(Result::ok)
+        .map(|entry| entry.file_name().to_string_lossy().into_owned())
+        .filter(|name| {
+            name.contains(".sobia-")
+                || std::path::Path::new(name)
+                    .extension()
+                    .is_some_and(|extension| extension.eq_ignore_ascii_case("tmp"))
+        })
+        .collect();
+    assert!(temporary.is_empty(), "leftover temp files: {temporary:?}");
+}
+
+#[test]
+fn malformed_and_missing_documents_fail_with_specific_errors() {
+    let directory = fixture(BASE_CONFIG, SUPPORTED_LMB_VERSION);
+    fs::write(directory.path().join("lmb.toml"), [0xffu8, 0xfe, 0x00]).unwrap();
+    let error = load_snapshot(directory.path()).unwrap_err();
+    assert!(matches!(error, SobiaError::ConfigNotUtf8));
+
+    let directory = fixture(BASE_CONFIG, SUPPORTED_LMB_VERSION);
+    fs::remove_file(directory.path().join("lmb.toml")).unwrap();
+    let error = load_snapshot(directory.path()).unwrap_err();
+    assert!(matches!(error, SobiaError::ConfigMissing { .. }));
+}
+
+#[test]
+fn an_unrecognized_folder_is_not_treated_as_lmb_and_is_never_written() {
+    let directory = tempfile::tempdir().unwrap();
+    let info = inspect_install(directory.path());
+    assert!(!info.is_lmb);
+    assert!(!info.supported);
+    assert!(load_snapshot(directory.path()).is_err());
+    assert_eq!(fs::read_dir(directory.path()).unwrap().count(), 0);
+
+    let mut file = OpenOptions::new()
+        .write(true)
+        .create(true)
+        .truncate(true)
+        .open(directory.path().join("unrelated.txt"))
+        .unwrap();
+    file.write_all(b"do not touch").unwrap();
+    drop(file);
+    assert!(
+        apply_changes(
+            directory.path(),
+            "deadbeef",
+            &[change(&["display", "hdr"], json!(false))],
+            &backups(&directory),
+        )
+        .is_err()
+    );
+    assert_eq!(
+        fs::read_to_string(directory.path().join("unrelated.txt")).unwrap(),
+        "do not touch"
+    );
+}

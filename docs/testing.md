@@ -60,19 +60,27 @@ risk.
 
 ## Commands
 
-The exact commands become stable with the application scaffold and are repeated
-here and in the local working log. The intended entry points are:
+Run these from the repository root:
 
 ```sh
-npm run check
+npm run typecheck
+npm run lint
+npm test
+npm run build
+npm run format
 cargo fmt --all -- --check
 cargo clippy --workspace --all-targets -- -D warnings
 cargo test --workspace
-npm run build
 ```
 
 Native packaging is a separate command because it is slower than the fast
-checks.
+checks. `npm run check` runs the frontend type, lint, test, build, and format
+steps together. GitHub CI runs both the frontend and Rust sets on Windows.
+
+The adapter tests create isolated temporary install fixtures, including fake
+manifests and a stub launcher. They never point at a real LMB installation and
+never execute the stub. The lock test takes the real OS file lock on its
+fixture, proving that Sobia treats a held LMB start lock as read-only.
 
 ## Evidence standard
 

@@ -40,10 +40,31 @@ Sobia's adapter therefore follows the upstream settings contract for supported
 versions. A normal edit must not drop unknown keys, normalize unrelated values,
 convert line endings across the whole file, or erase user comments.
 
+### Editing boundary in 0.1
+
+Sobia edits files that parse as strict TOML, using a format-preserving document
+editor. Comments, inline comments, ordering, unknown keys, a UTF-8 BOM, and
+CRLF/LF line endings survive a supported edit. Sobia then re-parses the result
+with both the strict editor and LMB's parser before replacing the file.
+
+A file that only LMB's tolerant subset accepts — for example unquoted tokens,
+semicolon comments, or unescaped Windows paths in basic strings — is displayed
+using LMB's parser but marked **read-only** in Sobia. The same applies when
+LMB's parser reports an issue a strict editor would rewrite. This is deliberate:
+Sobia will not claim to preserve formatting it cannot safely round-trip.
+
 Key sections observed in 0.9.1 include `meta`, `display`, `graphics`,
 `controls`, nested control bindings, `ui`, `raw_block`, and `overrides`.
 `[overrides]` carries raw startup environment overrides, so it is not a dumping
 ground for arbitrary values.
+
+### Controls metadata note
+
+One historical community control-preset choice is intentionally omitted from
+Sobia's public metadata and selectable options. An existing file containing
+that stored value is still read, preserved, and reported in the Changed view;
+Sobia labels any stored value outside its option list generically rather than
+echoing it. Choosing a different supported preset replaces it normally.
 
 ## Version fallback
 

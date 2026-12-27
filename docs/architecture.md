@@ -1,6 +1,8 @@
 # Architecture
 
-Status: design baseline. This document is updated with every boundary change.
+Status: Tauri shell, theme foundation, and pure LMB adapter are implemented;
+settings UI, HDR wiring, and launch flow are in progress on feature branches.
+This document is updated with every boundary change.
 
 ## Goal
 
@@ -97,6 +99,18 @@ LMB accepts a tolerant subset (for example Windows paths and case-insensitive
 tokens), so Sobia uses the upstream-compatible settings contract or a
 contract-tested compatibility layer. Unsupported syntax is surfaced, never
 silently rewritten.
+
+Current implementation:
+
+- `load_snapshot` computes a SHA-256 revision and builds a neutral, serializable
+  view model from LMB's registry metadata.
+- `apply_changes` requires the caller's revision to match, takes the shared OS
+  lock, validates every change against a typed domain, edits a format-preserving
+  document, validates the result, writes a backup outside the install, replaces
+  the file atomically, verifies the bytes, and returns a fresh snapshot.
+- `reset_hdr_overrides` removes only the three Sobia-managed startup keys.
+- Invalid, duplicate, unknown, stale, locked, unsupported, or non-round-trippable
+  requests stop before any write.
 
 ## Change and baseline model
 

@@ -19,7 +19,8 @@ keep recovery snapshots outside the install. Unknown versions are read-only.
 
 Where useful and license-compatible, follow or link upstream GPL settings code
 at a pinned commit rather than duplicating nuanced rules from memory. Every
-used portion is attributed.
+used portion is attributed. The 0.9.1 `larp-settings-core` snapshot is recorded
+in `third_party/lmb/UPSTREAM.md`.
 
 ## Consequences
 
@@ -27,5 +28,7 @@ used portion is attributed.
   recoverable.
 - Tests need fixture files covering tolerant syntax, unknown keys, and
   conflict/refusal paths.
+- Only strict-TOML documents are writable in 0.1. Tolerant files are shown but
+  kept read-only so a generic editor cannot silently normalize them.
 - Supporting a future LMB version is a bounded adapter change with a documented
   evidence checklist.
