@@ -182,7 +182,10 @@ export function AppearancePage({
                 <select
                   className="field select"
                   value={draft.baseId}
-                  onChange={(event) => editDraft({ ...draft, baseId: event.currentTarget.value })}
+                  onChange={(event) => {
+                    const next = defaultCustomTheme(event.currentTarget.value);
+                    editDraft({ ...next, name: draft.name });
+                  }}
                 >
                   {BUILTIN_THEMES.map((candidate) => (
                     <option key={candidate.id} value={candidate.id}>
@@ -295,7 +298,7 @@ export function AppearancePage({
                 </div>
               </div>
             </div>
-            <div className="contrast-list" aria-label="Contrast checks">
+            <div className="contrast-list" role="group" aria-label="Contrast checks">
               <div className="contrast-title">Contrast checks</div>
               {checks.map((check) => (
                 <div className="contrast-row" key={check.id}>
@@ -311,8 +314,9 @@ export function AppearancePage({
                 </div>
               ))}
               <p className="contrast-footnote">
-                Ratios are WCAG contrast against the generated tokens. Minimums shown are enforced
-                before saving.
+                Ratios are WCAG contrast against generated tokens at their target levels (7:1 for
+                primary text, 4.5:1 for body text and status colors, 3:1 for indicators). Every
+                check must pass before saving.
               </p>
             </div>
           </div>

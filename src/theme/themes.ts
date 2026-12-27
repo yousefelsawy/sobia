@@ -204,6 +204,7 @@ export function deriveThemeColors(input: CustomThemeInput): ThemeColors {
   const surface = normalizeHex(input.surface) ?? base.colors.surface;
   const accent = normalizeHex(input.accent) ?? base.colors.accent;
   const text = normalizeHex(input.text) ?? base.colors.text;
+  const semanticBackgrounds = [canvas, surface];
 
   return {
     canvas,
@@ -219,11 +220,28 @@ export function deriveThemeColors(input: CustomThemeInput): ThemeColors {
     accentStrong: mix(accent, text, 0.18),
     accentInk: readableInk(accent),
     accentSoft: mix(surface, accent, 0.22),
-    success: base.colors.success,
-    warning: base.colors.warning,
-    danger: base.colors.danger,
+    success: ensureReadable(base.colors.success, semanticBackgrounds),
+    warning: ensureReadable(base.colors.warning, semanticBackgrounds),
+    danger: ensureReadable(base.colors.danger, semanticBackgrounds),
     focus: mix(text, accent, 0.4),
   };
+}
+
+function ensureReadable(color: string, backgrounds: string[], minimum = 4.5): string {
+  if (backgrounds.every((background) => contrastRatio(color, background) >= minimum)) {
+    return color;
+  }
+  const towards =
+    contrastRatio("#ffffff", backgrounds[0]!) >= contrastRatio("#000000", backgrounds[0]!)
+      ? "#ffffff"
+      : "#000000";
+  for (let step = 1; step <= 20; step += 1) {
+    const candidate = mix(color, towards, step * 0.05);
+    if (backgrounds.every((background) => contrastRatio(candidate, background) >= minimum)) {
+      return candidate;
+    }
+  }
+  return towards;
 }
 
 export function buildCustomTheme(input: CustomThemeInput): ThemeDefinition {
@@ -302,6 +320,48 @@ export function evaluateThemeContrast(colors: ThemeColors): ContrastCheck[] {
       foreground: "accent",
       background: "surface",
       minimum: 3,
+    },
+    {
+      id: "success-surface",
+      label: "Success text on surfaces",
+      foreground: "success",
+      background: "surface",
+      minimum: 4.5,
+    },
+    {
+      id: "warning-surface",
+      label: "Warning text on surfaces",
+      foreground: "warning",
+      background: "surface",
+      minimum: 4.5,
+    },
+    {
+      id: "danger-surface",
+      label: "Danger text on surfaces",
+      foreground: "danger",
+      background: "surface",
+      minimum: 4.5,
+    },
+    {
+      id: "success-canvas",
+      label: "Success text on canvas",
+      foreground: "success",
+      background: "canvas",
+      minimum: 4.5,
+    },
+    {
+      id: "warning-canvas",
+      label: "Warning text on canvas",
+      foreground: "warning",
+      background: "canvas",
+      minimum: 4.5,
+    },
+    {
+      id: "danger-canvas",
+      label: "Danger text on canvas",
+      foreground: "danger",
+      background: "canvas",
+      minimum: 4.5,
     },
   ];
   return checks.map((check) => {
