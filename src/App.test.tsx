@@ -71,6 +71,27 @@ describe("Sobia settings studio", () => {
     expect(screen.getByText("150 nits")).toBeVisible();
   });
 
+  it("keeps focus in a numeric control after Enter and cancels Escape edits", async () => {
+    const user = userEvent.setup();
+    render(<App bridge={bridge} />);
+    await screen.findByText(/Tune the picture/);
+    await user.click(within(settingsNav()).getByRole("button", { name: "Display & HDR" }));
+    const hud = await screen.findByRole("spinbutton", { name: "HUD paper white" });
+    await user.clear(hud);
+    await user.type(hud, "136");
+    await user.keyboard("{Enter}");
+
+    await waitFor(() => expect(hud).toHaveValue(136), { timeout: 3000 });
+    expect(document.activeElement).toBe(hud);
+    await waitFor(() => expect(screen.getByText("Saved · HUD paper white")).toBeVisible());
+
+    await user.clear(hud);
+    await user.type(hud, "999");
+    await user.keyboard("{Escape}");
+    expect(hud).toHaveValue(136);
+    expect(hud).not.toHaveAttribute("aria-invalid");
+  });
+
   it("shows all changes under one baseline and reverts a setting through confirmation", async () => {
     const user = userEvent.setup();
     await openApp();
@@ -113,6 +134,54 @@ describe("Sobia settings studio", () => {
     expect(
       screen.getByRole("complementary", { name: "Selected setting details" }),
     ).toHaveTextContent("HUD paper white");
+    await waitFor(() =>
+      expect(screen.getByRole("spinbutton", { name: "HUD paper white" })).toHaveFocus(),
+    );
+  });
+
+  it("traps search focus, closes from anywhere with Escape, and restores the opener", async () => {
+    const user = userEvent.setup();
+    await openApp();
+    const opener = screen.getByRole("button", { name: "Search settings" });
+    await user.click(opener);
+    const dialog = await screen.findByRole("dialog", { name: "Search settings" });
+    const input = within(dialog).getByRole("searchbox", { name: "Search settings" });
+    expect(input).toHaveFocus();
+
+    await user.tab({ shift: true });
+    expect(dialog.contains(document.activeElement)).toBe(true);
+    for (let index = 0; index < 15; index += 1) {
+      await user.tab();
+      expect(dialog.contains(document.activeElement)).toBe(true);
+    }
+
+    await user.keyboard("{Escape}");
+    expect(screen.queryByRole("dialog", { name: "Search settings" })).not.toBeInTheDocument();
+    expect(opener).toHaveFocus();
+  });
+
+  it("confines confirmation focus, blocks search underneath, and restores the revert button", async () => {
+    const user = userEvent.setup();
+    await openApp();
+    await user.click(screen.getByRole("button", { name: "16 changed settings" }));
+    const revert = screen.getByRole("button", { name: "Revert Upscaling quality to baseline" });
+    await user.click(revert);
+    const dialog = await screen.findByRole("alertdialog");
+    const cancel = within(dialog).getByRole("button", { name: "Cancel" });
+    const confirm = within(dialog).getByRole("button", { name: "Revert setting" });
+    expect(cancel).toHaveFocus();
+
+    await user.tab();
+    expect(confirm).toHaveFocus();
+    await user.tab();
+    expect(cancel).toHaveFocus();
+    await user.keyboard("{Control>}k{/Control}");
+    expect(screen.queryByRole("dialog", { name: "Search settings" })).not.toBeInTheDocument();
+    expect(screen.getByRole("alertdialog")).toBeVisible();
+
+    await user.keyboard("{Escape}");
+    expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument();
+    expect(revert).toHaveFocus();
   });
 
   it("persists a chosen built-in appearance theme", async () => {
@@ -125,5 +194,18 @@ describe("Sobia settings studio", () => {
     await waitFor(() => expect(document.documentElement.dataset.theme).toBe("midnight-iris"));
     expect(container.querySelector(".app-shell")).toBeTruthy();
     expect(window.localStorage.getItem("sobia.theme.v1")).toContain("midnight-iris");
+  });
+
+  it("seeds the custom palette from a newly chosen base theme", async () => {
+    const user = userEvent.setup();
+    render(<App bridge={bridge} />);
+    await screen.findByText(/Tune the picture/);
+    await user.click(screen.getByRole("button", { name: "Appearance and colors" }));
+    const base = screen.getByRole("combobox", { name: /Start from/ });
+    const canvas = screen.getByLabelText("Canvas color") as HTMLInputElement;
+    const before = canvas.value;
+    await user.selectOptions(base, "paper-lilac");
+    expect(base).toHaveValue("paper-lilac");
+    expect(canvas.value).not.toBe(before);
   });
 });
