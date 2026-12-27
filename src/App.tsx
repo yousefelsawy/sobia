@@ -87,6 +87,12 @@ function previousValues(snapshot: SettingsSnapshot, changes: SettingChange[]): S
   });
 }
 
+function conservativeRunningLaunch(root: string | null): LaunchStatus {
+  // When the backend says a launch is active but a status read fails, stay
+  // locked and let the watcher retry rather than claiming a terminal state.
+  return { phase: "running", exitCode: null, error: null, root };
+}
+
 export default function App({ bridge = defaultBridge }: AppProps) {
   const theme = useTheme();
   const [reducedMotion, setReducedMotionState] = useState<boolean | null>(() =>
@@ -103,6 +109,7 @@ export default function App({ bridge = defaultBridge }: AppProps) {
   const [toast, setToast] = useState<ToastState | null>(null);
   const [confirm, setConfirm] = useState<ConfirmState | null>(null);
   const [launch, setLaunch] = useState<LaunchStatus>(IDLE_LAUNCH);
+  const [launchStarting, setLaunchStarting] = useState(false);
   const [launchError, setLaunchError] = useState<string | null>(null);
   const [launchLog, setLaunchLog] = useState<LaunchLogExcerpt | null>(null);
   const [launchLogLoading, setLaunchLogLoading] = useState(false);
@@ -110,10 +117,11 @@ export default function App({ bridge = defaultBridge }: AppProps) {
   const [detectingPeak, setDetectingPeak] = useState(false);
   const [peakError, setPeakError] = useState<string | null>(null);
   const autoPeakAttempted = useRef(false);
-  const launching = launch.phase === "running";
+  const launching = launch.phase === "running" || launchStarting;
   const toastCounter = useRef(0);
   const contentRef = useRef<HTMLElement>(null);
   const focusAfterBusy = useRef<HTMLElement | null>(null);
+  const focusFallbackSetting = useRef<string | null>(null);
 
   const notify = useCallback(
     (tone: ToastState["tone"], message: string, undo?: SettingChange[]) => {
@@ -141,9 +149,32 @@ export default function App({ bridge = defaultBridge }: AppProps) {
   useEffect(() => {
     if (busy) return;
     const target = focusAfterBusy.current;
+    const fallbackId = focusFallbackSetting.current;
     focusAfterBusy.current = null;
+    focusFallbackSetting.current = null;
     if (target?.isConnected && !target.matches(":disabled")) {
       target.focus({ preventScroll: true });
+      return;
+    }
+    const row = fallbackId
+      ? document.querySelector<HTMLElement>(`[data-setting-id="${CSS.escape(fallbackId)}"]`)
+      : null;
+    const controls = row
+      ? Array.from(
+          row.querySelectorAll<HTMLElement>(
+            "input:not([disabled]), select:not([disabled]), textarea:not([disabled]), button:not([disabled])",
+          ),
+        )
+      : [];
+    const control = controls.find((item) => item.matches("input, select, textarea")) ?? controls[0];
+    if (control) {
+      control.focus({ preventScroll: true });
+      return;
+    }
+    const fallback = contentRef.current;
+    if (fallback) {
+      fallback.tabIndex = -1;
+      fallback.focus({ preventScroll: true });
     }
   }, [busy]);
 
@@ -174,27 +205,55 @@ export default function App({ bridge = defaultBridge }: AppProps) {
       }
       const savedRoot = rememberedInstall();
       if (!savedRoot) {
+        try {
+          const previousLaunch = await bridge.launchStatus();
+          if (cancelled) return;
+          if (previousLaunch.phase === "running" && previousLaunch.root) {
+            setLaunch(previousLaunch);
+            const next = await bridge.loadSettings(previousLaunch.root);
+            if (cancelled) return;
+            setSnapshot(next);
+            setBootStatus("ready");
+            return;
+          }
+        } catch {
+          // Without a remembered install there is no safe settings root to
+          // show; stay on welcome and let the backend write gate protect it.
+        }
+        if (cancelled) return;
         setBootStatus("welcome");
         return;
       }
+      const statusPromise = bridge
+        .launchStatus()
+        .then((status) => ({ ok: true as const, status }))
+        .catch(() => null);
       try {
-        const [next, previousLaunch] = await Promise.all([
-          bridge.loadSettings(savedRoot),
-          bridge.launchStatus().catch(() => null),
-        ]);
+        const next = await bridge.loadSettings(savedRoot);
+        const statusResult = await statusPromise;
         if (cancelled) return;
         setSnapshot(next);
-        if (previousLaunch) {
-          setLaunch(previousLaunch);
-          if (previousLaunch.phase === "failed") {
+        if (statusResult) {
+          setLaunch(statusResult.status);
+          if (statusResult.status.phase === "failed") {
             setLaunchError(
-              previousLaunch.error ?? "LMB ended with a problem. Check the launch log.",
+              statusResult.status.error ?? "LMB ended with a problem. Check the launch log.",
             );
           }
+        } else {
+          // Unknown is not idle: start the watcher so this renderer cannot
+          // expose an unlocked editing surface until the backend answers.
+          setLaunch(conservativeRunningLaunch(savedRoot));
         }
         setBootStatus("ready");
       } catch (error) {
+        const statusResult = await statusPromise;
         if (cancelled) return;
+        if (statusResult?.status.phase === "running") {
+          setLaunch(statusResult.status);
+        } else if (!statusResult) {
+          setLaunch(conservativeRunningLaunch(savedRoot));
+        }
         setWelcomeError(errorMessage(error));
         setBootStatus("welcome");
       }
@@ -380,6 +439,7 @@ export default function App({ bridge = defaultBridge }: AppProps) {
     if (!snapshot || busy || launching) return;
     const root = snapshot.install.root;
     setBusy(true);
+    setLaunchStarting(true);
     setLaunchError(null);
     setLaunchLog(null);
     setLaunchLogLoading(false);
@@ -415,7 +475,12 @@ export default function App({ bridge = defaultBridge }: AppProps) {
             return;
           }
         } catch {
-          // Fall through to the original, actionable start error.
+          // The backend confirmed a launch is in progress, but the follow-up
+          // read failed. Enter the retrying running state rather than
+          // releasing the edit lock on an unproven failure.
+          setLaunch(conservativeRunningLaunch(root));
+          notify("info", "LMB appears to be running. Checking its status…");
+          return;
         }
       }
       const message = errorMessage(error);
@@ -424,6 +489,7 @@ export default function App({ bridge = defaultBridge }: AppProps) {
       setLaunchError(message);
       notify("error", message);
     } finally {
+      setLaunchStarting(false);
       setBusy(false);
     }
   };
@@ -449,6 +515,10 @@ export default function App({ bridge = defaultBridge }: AppProps) {
     const current = snapshot;
     const focused = document.activeElement;
     focusAfterBusy.current = focused instanceof HTMLElement ? focused : null;
+    const owningSetting =
+      focused instanceof Element ? focused.closest<HTMLElement>("[data-setting-id]") : null;
+    focusFallbackSetting.current =
+      owningSetting?.dataset.settingId ?? changes[0]?.path.join(".") ?? null;
     const undo = previousValues(current, changes);
     setBusy(true);
     try {
@@ -538,6 +608,11 @@ export default function App({ bridge = defaultBridge }: AppProps) {
   const resetHdrOverrides = async () => {
     if (!snapshot || busy || launching) return;
     const current = snapshot;
+    const focused = document.activeElement;
+    focusAfterBusy.current = focused instanceof HTMLElement ? focused : null;
+    const owningSetting =
+      focused instanceof Element ? focused.closest<HTMLElement>("[data-setting-id]") : null;
+    focusFallbackSetting.current = owningSetting?.dataset.settingId ?? "hdr.hud-paper-white";
     setBusy(true);
     try {
       const next = await bridge.resetHdrOverrides({

@@ -100,8 +100,11 @@ export function SettingsPageView({
     [page],
   );
 
+  const requestedSettingId = focusRequest?.settingId;
+  const requestedNonce = focusRequest?.nonce;
+  const requestedPageId = page.id;
   useEffect(() => {
-    if (!focusRequest) return;
+    if (!requestedSettingId || !requestedNonce) return;
     const root = document.documentElement;
     const prefersReduced =
       root.dataset.reducedMotion === "true" ||
@@ -111,7 +114,7 @@ export function SettingsPageView({
     const animation = prefersReduced ? "auto" : "smooth";
     const timer = window.setTimeout(() => {
       const target = rootRef.current?.querySelector<HTMLElement>(
-        `[data-setting-id="${focusRequest.settingId}"]`,
+        `[data-setting-id="${requestedSettingId}"]`,
       );
       target?.scrollIntoView?.({ behavior: animation, block: "center" });
       if (target) {
@@ -130,7 +133,7 @@ export function SettingsPageView({
       }
     }, 80);
     return () => window.clearTimeout(timer);
-  }, [focusRequest, page]);
+  }, [requestedPageId, requestedNonce, requestedSettingId]);
 
   const toggleSection = (sectionId: string) => {
     setCollapsed((current) => {
