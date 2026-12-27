@@ -97,8 +97,8 @@ runtime, mods, or third-party brand assets.
 - A signed installer/release channel; current builds are from source.
 - A backup browser, multi-step undo/redo history, or custom-theme import/export.
 - Remaining release hardening: legacy LMB migration/numeric-alias coverage,
-  complete unknown-key baselines and rollback reporting, log-path and
-  capability minimization, small-type/target sizing and full screen-reader
+  complete unknown-key baselines and capability minimization,
+  small-type/target sizing and full screen-reader
   review. See [testing](docs/testing.md) for the maintained list.
 
 Sobia deliberately leaves install preparation, texture baking, mod
