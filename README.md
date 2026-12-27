@@ -44,8 +44,8 @@ runtime, mods, or third-party brand assets.
   an SDR desktop value, so Sobia leaves your saved peak alone and offers a
   **Refresh from display** action for when HDR is active.
 - **Lossless, guarded writes.** Sobia preserves comments, ordering, unknown
-  keys, CRLF-only line endings, and a UTF-8 BOM where present (mixed-ending
-  input is not yet preserved as mixed). Every write checks format strictness
+  keys, CRLF-only line endings, and a UTF-8 BOM where present. Mixed-ending
+  input is shown read-only rather than rewritten. Every write checks format strictness
   and revision, takes LMB's start lock, backs up the original outside the
   install, then replaces the file atomically and verifies bytes.
 - **Official launch.** **Play** runs the install's own

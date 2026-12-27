@@ -18,15 +18,16 @@ by risk, and completion notes say what actually ran.
 
 ### Rust: pure adapter and Tauri boundary
 
-`cargo test --workspace` currently runs **34 tests**:
+`cargo test --workspace` currently runs **35 tests**:
 
-- **24 adapter tests** in `sobia-lmb` (18 integration, 6 core unit tests):
+- **25 adapter tests** in `sobia-lmb` (19 integration, 6 core unit tests):
   install detection and contract gate;
   baseline and HDR summary; preserving comments, unknown keys, ordering, BOM
   and CRLF; backup creation; stale revision, bad input, duplicate and unknown
   path refusal; independent HUD/scene/floor edits and resets; raw-block typing;
   real OS lock sharing; unknown-version and tolerant-syntax read-only behavior;
-  malformed/missing files; an oversized manifest refused from its file metadata
+  mixed-ending input kept read-only without rewriting; malformed/missing files;
+  an oversized manifest refused from its file metadata
   before loading; and atomic replacement with no leftover temp file.
   HDR regressions cover separate HUD (150) and scene (203) fallbacks, coupled
   Paper White, mixed-case startup overrides, `[graphics.game]` black-floor
@@ -128,7 +129,7 @@ notices required by the bundler.
   semantic contrast for custom themes, and theme-preview/base seeding.
   Still open: legacy numeric migration and
   complete unknown-key baselines, rollback reporting after a post-write read
-  failure, mixed line-ending refusal, log symlink/growing-file hardening,
+  failure, log symlink/growing-file hardening,
   capability minimization, SHA-pinned Actions, small-type/target sizing, and
   full screen-reader review. No release claim until those are resolved or
   explicitly accepted.
