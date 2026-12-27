@@ -7,6 +7,7 @@ use larp_settings_core::registry::{
 };
 use larp_settings_core::toml::{LmbDoc, LmbValue};
 use serde_json::{Value, json};
+use sha2::{Digest, Sha256};
 
 use crate::discover::SUPPORTED_LMB_VERSION;
 use crate::model::{
@@ -19,6 +20,7 @@ pub(crate) const SCENE_OVERRIDE_KEY: &str = "LARP_HDR_GAME_NITS";
 pub(crate) const FLOOR_OVERRIDE_KEY: &str = "LARP_HDR_FLARE";
 
 const MAX_TEXT_CHARS: usize = 1024;
+const HEX_DIGITS: &[u8; 16] = b"0123456789abcdef";
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum HdrField {
@@ -188,14 +190,88 @@ pub(crate) fn active_preset(doc: &LmbDoc) -> Option<&'static Preset> {
     BUILTIN_PRESETS.iter().find(|preset| preset.name == id)
 }
 
+fn canonical_default(def: &SettingDef) -> &'static str {
+    match (def.default, def.kind) {
+        ("on", Kind::Bool) => "true",
+        ("off", Kind::Bool) => "false",
+        (value, _) => value,
+    }
+}
+
+/// LMB's own quality-settings fingerprint (`preset_library.rs`, v0.9.1).
+/// It covers the console, present quality values with canonical defaults, and
+/// the raw block. The launcher writes the hex digest to
+/// `meta.launcher_preset_settings` when a built-in preset is applied.
+fn settings_fingerprint(doc: &LmbDoc) -> String {
+    let console = doc
+        .get("meta", "console")
+        .and_then(LmbValue::scalar_text)
+        .unwrap_or_else(|| "series-x".into());
+    let quality = REGISTRY
+        .iter()
+        .filter(|def| {
+            def.id != SettingId::GraphicsPreset && def.preset_scope == PresetScope::Quality
+        })
+        .map(|def| match doc.get(def.section, def.key) {
+            Some(LmbValue::Array(items)) => items
+                .iter()
+                .filter_map(LmbValue::as_str)
+                .collect::<Vec<_>>()
+                .join(", "),
+            value => value
+                .and_then(LmbValue::scalar_text)
+                .unwrap_or_else(|| canonical_default(def).to_owned()),
+        });
+    let raw = RAW_BLOCK_REGISTRY.iter().map(|def| {
+        doc.get("raw_block", def.key)
+            .and_then(LmbValue::scalar_text)
+            .unwrap_or_else(|| "default".into())
+    });
+    let values = std::iter::once(console)
+        .chain(quality)
+        .chain(raw)
+        .collect::<Vec<_>>();
+    let bytes = serde_json::to_vec(&values).expect("setting values are strings");
+    Sha256::digest(bytes)
+        .iter()
+        .flat_map(|byte| {
+            [
+                HEX_DIGITS[usize::from(byte >> 4)],
+                HEX_DIGITS[usize::from(byte & 0x0f)],
+            ]
+        })
+        .map(char::from)
+        .collect()
+}
+
+fn preset_stamp_is_current(doc: &LmbDoc) -> bool {
+    doc.get("meta", "launcher_preset_settings")
+        .and_then(LmbValue::as_str)
+        == Some(settings_fingerprint(doc).as_str())
+}
+
 pub(crate) fn baseline_info(doc: &LmbDoc) -> BaselineInfo {
     match active_preset(doc) {
         Some(preset) => {
             let name = preset_display_name(&preset.name);
-            BaselineInfo {
-                preset_id: Some(preset.name.clone()),
-                preset_name: name.clone(),
-                summary: format!("{name} preset + LMB {SUPPORTED_LMB_VERSION} defaults"),
+            if preset_stamp_is_current(doc) {
+                BaselineInfo {
+                    preset_id: Some(preset.name.clone()),
+                    preset_name: name.clone(),
+                    summary: format!("{name} preset + LMB {SUPPORTED_LMB_VERSION} defaults"),
+                }
+            } else {
+                // A name alone is not proof that the preset is still active.
+                // Keep its values as a useful comparison reference, but never
+                // call it the active preset when LMB's stamp is missing or
+                // no longer matches the current quality settings.
+                BaselineInfo {
+                    preset_id: Some(preset.name.clone()),
+                    preset_name: format!("{name} (unverified stamp)"),
+                    summary: format!(
+                        "{name} reference + LMB {SUPPORTED_LMB_VERSION} defaults — preset stamp missing or changed"
+                    ),
+                }
             }
         }
         None => BaselineInfo {
