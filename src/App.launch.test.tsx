@@ -237,4 +237,37 @@ describe("official LMB launch flow", () => {
     expect(await screen.findByRole("button", { name: "Running via LMB" })).toBeDisabled();
     expect(screen.queryByRole("alert", { name: "Launch problem" })).not.toBeInTheDocument();
   });
+
+  it("keeps the edit lock and retries when a launchInProgress status lookup fails", async () => {
+    const harness = createHarness();
+    const user = userEvent.setup();
+    await openNativeApp(harness);
+    harness.setLaunchState({ phase: "running", exitCode: null, error: null, root: ROOT });
+    harness.startLaunch.mockRejectedValueOnce({
+      code: "launchInProgress",
+      message: "already running",
+    });
+    harness.launchStatus.mockRejectedValueOnce(new Error("status temporarily unavailable"));
+    await user.click(screen.getByRole("button", { name: "Play via LMB" }));
+
+    expect(
+      await screen.findByText("LMB appears to be running. Checking its status…"),
+    ).toBeVisible();
+    const nav = screen.getByRole("navigation", { name: "LMB settings" });
+    await user.click(within(nav).getByRole("button", { name: "Display & HDR" }));
+    expect(await screen.findByRole("spinbutton", { name: "HUD paper white" })).toBeDisabled();
+    expect(await screen.findByRole("button", { name: "Running via LMB" })).toBeDisabled();
+    expect(screen.queryByRole("alert", { name: "Launch problem" })).not.toBeInTheDocument();
+  });
+
+  it("treats a failed boot status lookup as unknown-running until polling confirms", async () => {
+    const harness = createHarness();
+    harness.setLaunchState({ phase: "running", exitCode: null, error: null, root: ROOT });
+    harness.launchStatus.mockRejectedValueOnce(new Error("status temporarily unavailable"));
+    await openNativeApp(harness);
+
+    expect(await screen.findByText("LMB is running")).toBeVisible();
+    expect(await screen.findByRole("button", { name: "Running via LMB" })).toBeDisabled();
+    expect(screen.queryByRole("alert", { name: "Launch problem" })).not.toBeInTheDocument();
+  });
 });

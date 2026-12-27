@@ -114,6 +114,7 @@ describe("Sobia settings studio", () => {
     expect(
       within(screen.getByRole("main")).queryByText("Upscaling quality"),
     ).not.toBeInTheDocument();
+    await waitFor(() => expect(screen.getByRole("main")).toHaveFocus());
   });
 
   it("searches across pages and focuses a matching setting", async () => {
@@ -137,6 +138,17 @@ describe("Sobia settings studio", () => {
     await waitFor(() =>
       expect(screen.getByRole("spinbutton", { name: "HUD paper white" })).toHaveFocus(),
     );
+
+    // Editing another setting refreshes the snapshot; the earlier search
+    // request must not replay and steal focus from the active control.
+    const scene = screen.getByRole("spinbutton", { name: "Scene paper white" });
+    await user.clear(scene);
+    await user.type(scene, "204");
+    await user.keyboard("{Enter}");
+    await waitFor(() => expect(scene).toHaveValue(204), { timeout: 3000 });
+    await new Promise((resolve) => window.setTimeout(resolve, 180));
+    expect(scene).toHaveFocus();
+    expect(screen.getByRole("spinbutton", { name: "HUD paper white" })).not.toHaveFocus();
   });
 
   it("traps search focus, closes from anywhere with Escape, and restores the opener", async () => {
