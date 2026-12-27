@@ -5,7 +5,7 @@ cache_epoch = "v090-1"
 console = "series-x"
 last_version = "0.9.1"
 launcher_preset = "ps5_pro"
-launcher_preset_settings = "49720cc37f354ded4e1e3ecda73938d73e8327c8bcbced2b395fafdec22ded56"
+launcher_preset_settings = "d86285ab5c906db61cfec140268ad1c4720820892359ca16ee7ac9ddd6120353"
 profile = "ps5_pro"
 setup_done = true
 
