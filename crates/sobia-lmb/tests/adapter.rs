@@ -642,6 +642,32 @@ fn lenient_lmb_syntax_is_rendered_read_only_not_rewritten() {
 }
 
 #[test]
+fn an_oversized_manifest_is_rejected_before_loading_it() {
+    let directory = fixture(BASE_CONFIG, SUPPORTED_LMB_VERSION);
+    let manifest = directory.path().join("release-manifest.json");
+    let file = OpenOptions::new()
+        .write(true)
+        .truncate(true)
+        .open(&manifest)
+        .unwrap();
+    file.set_len((1 << 20) + 1).unwrap();
+    drop(file);
+
+    let snapshot = load_snapshot(directory.path()).unwrap();
+    assert!(!snapshot.install.supported);
+    assert!(!snapshot.editable);
+    assert_eq!(snapshot.install.version, None);
+    assert!(
+        snapshot
+            .install
+            .read_only_reason
+            .as_deref()
+            .unwrap()
+            .contains("larger than expected")
+    );
+}
+
+#[test]
 fn write_replaces_atomically_and_never_leaves_a_temp_file_behind() {
     let directory = fixture(BASE_CONFIG, SUPPORTED_LMB_VERSION);
     let before = load_snapshot(directory.path()).unwrap();
