@@ -68,4 +68,32 @@ describe("Sobia themes", () => {
     expect(validateCustomTheme({ ...defaultCustomTheme(), accent: "purple" })).toMatch(/accent/i);
     expect(validateCustomTheme({ ...defaultCustomTheme(), baseId: "missing" })).toMatch(/base/i);
   });
+
+  it("keeps semantic status colors readable when a custom palette uses a dark surface", () => {
+    const input = {
+      ...defaultCustomTheme("paper-lilac"),
+      canvas: "#101010",
+      surface: "#181818",
+      accent: "#7dd3fc",
+      text: "#ffffff",
+    };
+    const colors = deriveThemeColors(input);
+    expect(evaluateThemeContrast(colors).filter((check) => !check.passes)).toEqual([]);
+    for (const token of [colors.success, colors.warning, colors.danger]) {
+      expect(contrastRatio(token, colors.surface)).toBeGreaterThanOrEqual(4.5);
+    }
+  });
+
+  it("reports a status color that cannot carry text on the active surface", () => {
+    const colors = {
+      ...deriveThemeColors(defaultCustomTheme()),
+      surface: "#181818",
+      success: "#136b57",
+    };
+    expect(
+      evaluateThemeContrast(colors)
+        .filter((check) => !check.passes)
+        .map((check) => check.id),
+    ).toContain("success-surface");
+  });
 });
