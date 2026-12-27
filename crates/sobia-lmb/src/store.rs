@@ -134,21 +134,24 @@ pub fn apply_changes(
     write_backup(backup_root, root, &original, expected_revision)?;
     replace_file_atomically(&root.join(CONFIG_FILE), next_bytes)?;
 
-    let actual = fs::read(root.join(CONFIG_FILE)).map_err(|source| SobiaError::Read {
-        path: root.join(CONFIG_FILE),
-        source,
-    })?;
-    if actual != next_bytes || sha256_hex(&actual) != next_revision {
-        let original_path = root.join(CONFIG_FILE);
-        let restored = replace_file_atomically(&original_path, &original);
+    let config_path = root.join(CONFIG_FILE);
+    let verification = match fs::read(&config_path) {
+        Ok(actual) if actual == next_bytes && sha256_hex(&actual) == next_revision => Ok(()),
+        Ok(_) => Err("the bytes read after replacement did not match".to_owned()),
+        Err(error) => Err(format!(
+            "the file was replaced but could not be read back for verification: {error}"
+        )),
+    };
+    if let Err(reason) = verification {
+        // A failed read does not prove the replacement is sound. Restore the
+        // original bytes just as for a content mismatch before reporting.
+        let restored = replace_file_atomically(&config_path, &original);
         drop(lock);
         return Err(match restored {
-            Ok(()) => SobiaError::WriteVerificationFailed {
-                reason: "the bytes read after replacement did not match".into(),
-            },
+            Ok(()) => SobiaError::WriteVerificationFailed { reason },
             Err(error) => SobiaError::AtomicReplaceFailed {
                 reason: format!(
-                    "read-back verification failed and automatic restore also failed: {error}; backup is in {}",
+                    "read-back verification failed ({reason}) and automatic restore also failed: {error}; backup is in {}",
                     backup_root.display()
                 ),
             },
