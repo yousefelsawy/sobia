@@ -97,7 +97,8 @@ runtime, mods, or third-party brand assets.
 - A signed installer/release channel; current builds are from source.
 - A backup browser, multi-step undo/redo history, or custom-theme import/export.
 - Remaining release hardening: legacy LMB migration/numeric-alias coverage,
-  complete unknown-key baselines and capability minimization,
+  complete unknown-key baselines, HDR summary coverage for extra non-managed
+  override aliases, and capability minimization,
   small-type/target sizing and full screen-reader
   review. See [testing](docs/testing.md) for the maintained list.
 
@@ -128,7 +129,7 @@ installation or the real runtime executable.
 ```powershell
 npm run check       # types, lint, 36 unit/component tests, build, formatting, notices
 npm run test:e2e    # 2 browser UI checks with screenshots (needs Edge)
-cargo test --workspace  # 34 Rust tests
+cargo test --workspace  # 36 Rust tests
 npx tauri build --debug --no-bundle
 ```
 
