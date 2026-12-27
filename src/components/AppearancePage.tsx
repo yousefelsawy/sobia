@@ -37,14 +37,13 @@ export function AppearancePage({
   const themes = useMemo(() => allThemes(theme.state), [theme.state]);
   const baseDraft = useMemo<CustomThemeInput>(() => {
     if (theme.state.themeId === "custom" && theme.state.custom) return theme.state.custom;
-    if (theme.state.custom && theme.theme.id === "custom") return theme.state.custom;
+    // Always derive the cancelling draft from the saved theme, never from a
+    // preview currently rendering the saved custom palette over a built-in.
     const baseId = BUILTIN_THEMES.some((candidate) => candidate.id === theme.state.themeId)
       ? theme.state.themeId
-      : theme.theme.builtin
-        ? theme.theme.id
-        : "obsidian-amethyst";
+      : "obsidian-amethyst";
     return defaultCustomTheme(baseId);
-  }, [theme.state, theme.theme]);
+  }, [theme.state]);
   const [draft, setDraft] = useState<CustomThemeInput>(baseDraft);
   const [message, setMessage] = useState<string | null>(null);
   const preview = useMemo(() => buildCustomTheme(draft), [draft]);
@@ -316,7 +315,7 @@ export function AppearancePage({
               <p className="contrast-footnote">
                 Ratios are WCAG contrast against generated tokens at their target levels (7:1 for
                 primary text, 4.5:1 for body text and status colors, 3:1 for indicators). Every
-                check must pass before saving.
+                check, including status colors on their tinted backgrounds, must pass before saving.
               </p>
             </div>
           </div>
