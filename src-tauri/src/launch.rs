@@ -271,6 +271,105 @@ mod tests {
     }
 
     #[test]
+    fn a_real_stub_launcher_receives_only_play_from_its_own_folder_and_reports_both_outcomes() {
+        use std::time::{Duration, Instant};
+
+        fn wait_for_outcome(manager: &LaunchManager) -> LaunchStatus {
+            let deadline = Instant::now() + Duration::from_secs(12);
+            loop {
+                let status = manager.status();
+                if status.phase != "running" {
+                    return status;
+                }
+                assert!(Instant::now() < deadline, "stub launcher did not finish");
+                std::thread::sleep(Duration::from_millis(25));
+            }
+        }
+
+        let directory = tempfile::tempdir().unwrap();
+        fs::copy(
+            Path::new(env!("CARGO_MANIFEST_DIR")).join("../fixtures/demo-lmb.toml"),
+            directory.path().join("lmb.toml"),
+        )
+        .unwrap();
+        fs::write(
+            directory.path().join("release-manifest.json"),
+            r#"{"version":"0.9.1"}"#,
+        )
+        .unwrap();
+        fs::write(directory.path().join("stub-mode.txt"), "ok 450 0").unwrap();
+        let source = directory.path().join("stub.rs");
+        fs::write(
+            &source,
+            r#"use std::{env, fs, thread, time::Duration};
+fn main() {
+    let cwd = env::current_dir().unwrap();
+    let args = env::args().skip(1).collect::<Vec<_>>().join(" ");
+    let mode = fs::read_to_string(cwd.join("stub-mode.txt")).unwrap();
+    let parts = mode.split_whitespace().collect::<Vec<_>>();
+    let delay: u64 = parts[1].parse().unwrap();
+    let code: i32 = parts[2].parse().unwrap();
+    fs::write(cwd.join("launch-proof.txt"), format!("args={args}\ncwd={}\n", cwd.display())).unwrap();
+    thread::sleep(Duration::from_millis(delay));
+    if code != 0 {
+        fs::create_dir_all(cwd.join("logs")).unwrap();
+        fs::write(cwd.join("logs").join("play.log.err"), "synthetic stub failure diagnostic\n").unwrap();
+    }
+    std::process::exit(code);
+}
+"#,
+        )
+        .unwrap();
+        let compiler = std::env::var_os("RUSTC").unwrap_or_else(|| "rustc".into());
+        let compilation = Command::new(compiler)
+            .arg("--edition=2021")
+            .arg("-O")
+            .arg(&source)
+            .arg("-o")
+            .arg(directory.path().join("larp-launcher.exe"))
+            .output()
+            .unwrap();
+        assert!(
+            compilation.status.success(),
+            "stub compilation failed: {}",
+            String::from_utf8_lossy(&compilation.stderr)
+        );
+
+        let manager = LaunchManager::default();
+        let root = directory.path().to_string_lossy();
+        let first = start(&manager, &root).unwrap();
+        assert_eq!(first.root.as_deref(), Some(root.as_ref()));
+        let success = wait_for_outcome(&manager);
+        assert_eq!(success.phase, "exited");
+        assert_eq!(success.exit_code, Some(0));
+
+        let proof = fs::read_to_string(directory.path().join("launch-proof.txt")).unwrap();
+        assert!(proof.contains("args=--play"));
+        let observed_cwd = proof
+            .lines()
+            .find_map(|line| line.strip_prefix("cwd="))
+            .unwrap();
+        assert_eq!(
+            fs::canonicalize(observed_cwd).unwrap(),
+            fs::canonicalize(directory.path()).unwrap()
+        );
+
+        fs::write(directory.path().join("stub-mode.txt"), "fail 60 17").unwrap();
+        start(&manager, &root).unwrap();
+        let failure = wait_for_outcome(&manager);
+        assert_eq!(failure.phase, "failed");
+        assert_eq!(failure.exit_code, Some(17));
+        assert!(failure.error.unwrap().contains("code 17"));
+        let excerpt = read_log(directory.path()).unwrap();
+        assert_eq!(excerpt.file, "logs/play.log.err");
+        assert!(
+            excerpt
+                .content
+                .contains("synthetic stub failure diagnostic")
+        );
+    }
+
+    #[test]
     fn log_reader_ignores_unknown_files_and_reads_bounded_known_tails() {
         let directory = tempfile::tempdir().unwrap();
         fs::create_dir_all(directory.path().join("logs")).unwrap();

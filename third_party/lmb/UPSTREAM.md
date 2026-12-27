@@ -1,9 +1,10 @@
 # Larp More Better upstream snapshot
 
-This directory contains a small, unmodified snapshot of the pure Rust settings
-contract from Larp More Better. It is used by Sobia's adapter for LMB's
-document parser, registry metadata, built-in preset definitions, and regression
-tests. No LMB runtime code or binaries are vendored.
+This directory contains a small snapshot of the pure Rust settings contract
+from Larp More Better, with one documented metadata modification described
+below. It is used by Sobia's adapter for LMB's document parser, registry
+metadata, built-in preset definitions, and regression tests. No LMB runtime
+code or binaries are vendored.
 
 ## Snapshot
 

@@ -1,93 +1,113 @@
 # Testing and verification
 
 Sobia's promise is not just that a control renders. It must preserve user data,
-refuse unsafe writes, and launch only when the user asks. Tests are organized by
-risk.
+refuse unsafe writes, and launch only when the user asks. Tests are organized
+by risk, and completion notes say what actually ran.
 
 ## Safety rules for tests
 
 - Never read or write the real `lmb.toml` in an automated test.
 - Use temporary directories and synthetic fixtures only.
 - Do not invoke `larp.exe` in tests or probes. It is the game runtime.
-- Launch tests use a stub executable or an explicitly mocked process boundary.
-- Screenshots use fixture installs with synthetic paths and no personal data.
-- No real launch is performed without explicit operator intent.
+- Launch tests use a harmless stub executable or an explicitly mocked process
+  boundary. The stub is not an LMB runtime and is never shipped.
+- Screenshots use synthetic paths and no personal data.
+- No real game launch is performed without explicit operator intent.
 
-## Required layers
+## Automated coverage now
 
-### Rust unit tests (`cargo test`)
+### Rust: pure adapter and Tauri boundary
 
-- version/layout detection, including unsupported and malformed installs;
-- tolerant settings parsing as supported by the contract;
-- round-trip preservation of comments, unknown keys, ordering, raw values, and
-  line endings where applicable;
-- allowed values, ranges, and cross-field invariants;
-- baseline computation and reset ownership (quality vs personal settings);
-- HDR split: changing HUD luminance never changes scene luminance or black
-  floor, and generated startup overrides are exact;
-- revision conflicts, lock ownership, atomic write failure recovery, backup
-  retention, and malformed input refusal;
-- launch plan arguments, working directory, hidden process behavior, exit-code
-  handling, and error messages.
+`cargo test --workspace` currently runs **26 tests**:
 
-### Frontend checks
+- **19 adapter tests** in `sobia-lmb`: install detection and contract gate;
+  baseline and HDR summary; preserving comments, unknown keys, ordering, BOM
+  and CRLF; backup creation; stale revision, bad input, duplicate and unknown
+  path refusal; independent HUD/scene/floor edits and resets; raw-block typing;
+  real OS lock sharing; unknown-version and tolerant-syntax read-only behavior;
+  malformed/missing files; and atomic replacement with no leftover temp file.
+- **2 Tauri error/identity tests**: stable error mapping and package identity.
+- **5 launch-boundary tests**: single-flight state transitions, outcome
+  recording, refusal of an unverified folder without spawning, log allow-list
+  and known-file selection, and bounded tail handling even for large logs.
 
-- TypeScript strict type check and ESLint;
-- component/state tests for filters, search, changed counts, editing drafts,
-  reset confirmation, undo/redo, rejection rollback, and theme contrast;
-- keyboard navigation and accessible name/role checks on primary flows.
+One launch test compiles a tiny stub launcher with the local Rust compiler into
+a temporary synthetic LMB 0.9.1 folder, then runs the **real production spawn
+path**. It verifies that the stub receives only `--play`, runs with the fixture
+as its working directory, returns success and is reported as `exited`, then
+returns exit code 17 and is reported as `failed` with its bounded log excerpt
+available. This proves process plumbing and argument/cwd discipline. It does
+not prove that Windows actually hid a window (that needs native visual smoke)
+and it does not launch LMB or the game.
 
-### Visual verification
+### Frontend
 
-- Render deterministic fixture states in a browser test harness at a wide
-  desktop size and a compact size.
-- Capture screenshots for review; update intentional visual baselines only in
-  a PR that explains the change.
-- Verify the default Obsidian Amethyst palette, empty/install setup, populated
-  settings, Changed view, HDR page, custom theme, and error states.
+`npm test` currently runs **26 Vitest tests** in five files:
 
-### Desktop/native smoke
+- 11 color/contrast/WCAG unit tests and 3 theme-storage tests;
+- 4 synthetic demo-bridge tests (typed snapshot, independent HDR update,
+  stale-revision rejection, startup-override reset);
+- 5 React integration tests: overview, editing HUD without touching scene or
+  floor, Changed revert with confirmation, `Ctrl+K` search/focus, and built-in
+  theme persistence;
+- 3 launch-flow React tests with a mocked native bridge: launching with the
+  chosen root, disabling edits and reloading after exit, showing a failed
+  launch and reading a log only on request, and recovering when the start call
+  itself rejects.
 
-- Launch the built Tauri app against a fixture directory.
-- Confirm the window is usable, the selected install is displayed, and edits
-  produce the intended file diff.
-- Run the real-install launch check separately, only on an operator-controlled
-  install and with the user aware. Confirm the native UI does not appear.
-- Visually check for flicker on the real VRR monitor. Screenshots and headless
-  tests cannot establish that result.
-- Check the LMB startup log for the chosen HUD/scene values after a launch. This
-  confirms configuration propagation only, not measured luminance.
+`npm run test:e2e` runs **2 Playwright checks** against the Vite harness using
+the installed Microsoft Edge. They cover Overview, Display & HDR, Graphics,
+Changed, and Appearance at 1440×900 plus usable layout and no horizontal page
+overflow at 1080×760. Screenshots are saved under ignored
+`artifacts/screenshots/`. Reviewed copies used by the README live in
+`docs/screenshots/`.
+
+### Build checks
+
+- `npm run check`: TypeScript strict check, ESLint, all Vitest tests, Vite
+  production build, and Prettier check.
+- `cargo fmt --all -- --check` and
+  `cargo clippy --workspace --all-targets -- -D warnings`.
+- `npx tauri build --debug --no-bundle` builds the native debug app at
+  `target/debug/sobia.exe`. A signed/release bundle has not been produced yet.
+
+## Still required before release
+
+- **Native window smoke** against the synthetic fixture with the built app:
+  folder picker, rendering in WebView2, edit → file diff, failure panel, and
+  reopening the last folder. This was not completed at the last automated
+  checkpoint and must be recorded when done.
+- **Operator-controlled real-install check**: load the real folder read-only,
+  optionally make a confirmed edit to a backed-up path, and verify Sobia's Play
+  action starts the official LMB headless flow with no native launcher window.
+  This has not yet been run for this build. Do not perform it without the user
+  present and aware.
+- **VRR and luminance verification** on the real display. Headless tests,
+  screenshots, configuration readback, and logs cannot establish absence of
+  flicker or measured nits. Check the LMB startup log for chosen values as
+  evidence of propagation only.
+- **Independent audits** of schema/write semantics, desktop security, and UI
+  accessibility before the repository is made public.
+- Additional visual/error-state coverage: first-run welcome/error, locked
+  read-only presentation, launch failure panel, malformed config, custom theme
+  validation failures, and the packaged window's minimum size.
 
 ## Commands
 
 Run these from the repository root:
 
 ```sh
-npm run typecheck
-npm run lint
-npm test
+npm run check
 npm run test:e2e
-npm run build
-npm run format
 cargo fmt --all -- --check
 cargo clippy --workspace --all-targets -- -D warnings
 cargo test --workspace
+npx tauri build --debug --no-bundle
 ```
 
-Native packaging is a separate command because it is slower than the fast
-checks. `npm run check` runs the frontend type, lint, test, build, and format
-steps together. GitHub CI runs both the frontend and Rust sets on Windows.
-
-The adapter tests create isolated temporary install fixtures, including fake
-manifests and a stub launcher. They never point at a real LMB installation and
-never execute the stub. The lock test takes the real OS file lock on its
-fixture, proving that Sobia treats a held LMB start lock as read-only.
-
-Browser UI checks run against the Vite harness with the synthetic demo bridge
-in `src/demo/`. They use the installed Microsoft Edge through Playwright, check
-primary navigation and overflow at 1440×900 and 1080×760, and save screenshots
-under ignored `artifacts/screenshots/`. These are visual-regression review
-artifacts; they are not committed by default.
+GitHub CI runs the frontend gates (including browser UI checks with Edge) and
+the Rust gates on `windows-latest`. Native packaging and hardware verification
+remain separate operator checks.
 
 ## Evidence standard
 

@@ -1,8 +1,9 @@
 # Architecture
 
-Status: Tauri shell, theme foundation, pure LMB adapter, settings studio, and
-independent HDR controls are implemented. The official headless launch flow is
-the next slice. This document is updated with every boundary change.
+Status: Tauri shell, theme foundation, pure LMB adapter, settings studio,
+independent HDR controls, and the official headless launch flow are
+implemented. Release hardening and independent audits are still pending. This
+document is updated with every boundary change.
 
 ## Goal
 
@@ -44,9 +45,9 @@ The React application receives typed snapshots from the backend. It never gets
 arbitrary shell or filesystem APIs. All presentation metadata comes through the
 same neutral model, so a future install format does not leak into components.
 
-Frontend-only preferences (theme selection, window preferences, recent install
-identities) are stored in the application's local preference storage, not in
-`lmb.toml`. Secrets and absolute machine paths must not be placed in tracked
+Frontend-only preferences (theme selection, reduced-motion choice, and the
+last chosen install root) are stored in WebView local preference storage, not
+in `lmb.toml`. Secrets and absolute machine paths must not be placed in tracked
 source.
 
 ### Desktop boundary (`src-tauri/`)
@@ -58,7 +59,7 @@ for:
 - loading the settings snapshot;
 - applying validated edits with a revision precondition;
 - checking launch readiness and starting a launch;
-- reading launch state and revealing an allowed log;
+- reading launch state and a bounded excerpt from an allowed log;
 - saving UI preferences.
 
 No generic command-execution, arbitrary URL, or whole-filesystem API is exposed.
@@ -66,10 +67,12 @@ The capability manifest is minimal. Remote content is not loaded; CSP is
 restricted to the bundled application.
 
 The commands currently exposed are `app_info`, `load_settings`,
-`apply_settings`, and `reset_hdr_overrides`. Each settings command either takes
-the exact typed snapshot from `sobia-lmb` or maps its structured error into a
-stable `{ code, message }` object. The lock and backup directory are resolved
-server-side; the webview never chooses a backup path.
+`apply_settings`, `reset_hdr_overrides`, `start_launch`, `launch_status`, and
+`read_launch_log`. Folder selection uses the dialog plugin directly. Each
+settings command either takes the exact typed snapshot from `sobia-lmb` or maps
+its structured error into a stable `{ code, message }` object. The lock and
+backup directory are resolved server-side; the webview never chooses a backup
+path. Process state lives in Tauri-managed Rust state rather than the webview.
 
 ### LMB adapter (`crates/sobia-lmb/`)
 
@@ -138,11 +141,28 @@ Normal launch uses LMB's own `larp-launcher.exe --play` entry point with its
 working directory set to the selected install. Sobia starts that process
 without showing the native launcher UI, then observes and surfaces its exit.
 This preserves LMB's release verification, recovery, and launch policy, and
-avoids reproducing a moving target.
+avoids reproducing a moving target. The native review tracks one managed
+launch, passes only `--play`, sets console stdio to null, uses Windows
+`CREATE_NO_WINDOW`, and waits on a background thread. Starting is refused
+unless the folder matches Sobia's verified install contract.
 
 While LMB holds its start lock, settings are read-only in Sobia. When the launch
-ends, Sobia reloads the file because LMB may have migrated or repaired it.
-Launch failures present a plain explanation and the relevant LMB log path.
+ends normally or with an error, Sobia reloads the file because LMB may have
+migrated or repaired it. Launch failures present a plain explanation and, on
+request, a local excerpt (at most 12,000 characters) from the newest existing
+file among `logs/play.log.err`, `logs/play.log`, `logs/launcher.log`, and
+`larp-startup.log`. Nothing is uploaded.
+
+Current implementation:
+
+- `sobia_lmb::launch_plan` and `inspect_install` gate and describe the process.
+- `launch::start` manages a single running launch, records exit code or an
+  actionable failure, and spawns a wait thread.
+- the React launcher polls status, marks editing unavailable as soon as a
+  launch begins, keeps polling after lock appearance, and refreshes the
+  snapshot when the process ends.
+- log reading is restricted to the known relative names, bounded to a tail of
+  24,000 bytes and 12,000 output characters, and never exposes arbitrary files.
 
 ## Data ownership
 
@@ -150,8 +170,8 @@ Launch failures present a plain explanation and the relevant LMB log path.
 |---|---|---|
 | Game settings | LMB / user | `<LMB root>/lmb.toml` |
 | Launch logs | LMB | `<LMB root>/logs` and root logs |
-| Recovery copies | Sobia | Sobia application data (outside the LMB install) |
-| Themes/window preferences | Sobia | Sobia application data |
+| Recovery copies | Sobia | Sobia application data directory (outside the LMB install) |
+| Themes/motion preference/recent root | Sobia | WebView local preference storage |
 | Source, docs, tests | Sobia | This repository |
 | Session notes and local paths | maintainer only | ignored `docs/local/` |
 
