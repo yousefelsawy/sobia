@@ -36,8 +36,15 @@ impl EditableDocument {
     pub(crate) fn parse(text: &str) -> Result<Self, String> {
         let bom = text.starts_with('\u{feff}');
         let body = text.strip_prefix('\u{feff}').unwrap_or(text);
-        let normalized = body.replace("\r\n", "\n");
         let crlf = body.contains("\r\n");
+        let without_pairs = body.replace("\r\n", "");
+        if (crlf && without_pairs.contains('\n')) || without_pairs.contains('\r') {
+            return Err(
+                "mixed CRLF and LF line endings (or lone carriage returns) cannot be rewritten without changing formatting"
+                    .into(),
+            );
+        }
+        let normalized = body.replace("\r\n", "\n");
         let document = normalized
             .parse::<DocumentMut>()
             .map_err(|error| error.to_string())?;

@@ -192,6 +192,30 @@ fn apply_preserves_comments_unknowns_line_endings_and_backs_up_the_original() {
 }
 
 #[test]
+fn mixed_line_endings_are_read_only_and_never_rewritten() {
+    let original = "[meta]\nlauncher_preset = \"ps5_pro\"\r\n[display]\r\nhdr = true\n";
+    let directory = fixture(original, SUPPORTED_LMB_VERSION);
+    let snapshot = load_snapshot(directory.path()).unwrap();
+    assert!(!snapshot.editable);
+    assert!(
+        snapshot
+            .read_only_reason
+            .as_deref()
+            .unwrap_or_default()
+            .contains("mixed CRLF and LF")
+    );
+    let error = apply_changes(
+        directory.path(),
+        &snapshot.revision,
+        &[change(&["display", "hdr"], json!(false))],
+        &backups(&directory),
+    )
+    .unwrap_err();
+    assert!(matches!(error, SobiaError::DocumentNotEditable { .. }));
+    assert_eq!(read_config(&directory), original);
+}
+
+#[test]
 fn revision_conflicts_and_bad_inputs_never_write() {
     let directory = fixture(BASE_CONFIG, SUPPORTED_LMB_VERSION);
     let before = load_snapshot(directory.path()).unwrap();
