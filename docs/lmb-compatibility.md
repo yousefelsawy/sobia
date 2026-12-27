@@ -87,7 +87,8 @@ are independent of quality resets.
 
 For the supported contract Sobia separates:
 
-- **preset-owned quality values** compared with the selected built-in preset;
+- **preset-owned quality values** compared with the built-in preset named as a
+  reference (verified as active only when LMB's stamp matches);
 - **personal/user values** compared with their documented defaults;
 - **unrecognised mapped raw keys** shown read-only in Advanced with an unknown
   baseline, not claimed as factory defaults. Enumeration of every unknown
@@ -96,6 +97,15 @@ For the supported contract Sobia separates:
 The Changed page names its baseline and shows the old/current value. Resetting
 uses the same ownership rules as LMB, so a quality reset does not silently wipe
 HDR, paths, or controls.
+
+A `meta.launcher_preset` name alone is not treated as proof that a preset is
+active. Sobia computes the v0.9.1 quality-settings fingerprint (console, quality
+registry values with canonical defaults, and raw-block values) and compares it
+with `meta.launcher_preset_settings`. If the stamp is missing or stale, the
+preset remains a comparison reference only and the baseline is labelled
+`unverified stamp`; it is not reported as the active preset. Legacy stamp
+fingerprints from older LMB versions are not yet recognised, so those are also
+shown conservatively as unverified.
 
 ## HDR: the important split
 
