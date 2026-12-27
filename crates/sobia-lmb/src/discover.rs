@@ -1,4 +1,5 @@
-use std::fs;
+use std::fs::File;
+use std::io::Read;
 use std::path::Path;
 
 use serde_json::Value;
@@ -67,8 +68,8 @@ pub fn inspect_install(root: &Path) -> InstallInfo {
 
 pub(crate) fn manifest_version(root: &Path) -> ManifestVersion {
     let path = root.join(RELEASE_MANIFEST_FILE);
-    let bytes = match fs::read(&path) {
-        Ok(bytes) => bytes,
+    let file = match File::open(&path) {
+        Ok(file) => file,
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
             return ManifestVersion {
                 version: None,
@@ -82,6 +83,30 @@ pub(crate) fn manifest_version(root: &Path) -> ManifestVersion {
             };
         }
     };
+    let length = match file.metadata() {
+        Ok(metadata) => metadata.len(),
+        Err(error) => {
+            return ManifestVersion {
+                version: None,
+                problem: Some(format!("Could not inspect release-manifest.json: {error}")),
+            };
+        }
+    };
+    if length > MANIFEST_LIMIT {
+        return ManifestVersion {
+            version: None,
+            problem: Some("release-manifest.json is larger than expected.".into()),
+        };
+    }
+    let mut bytes = Vec::with_capacity(usize::try_from(length).unwrap_or(0));
+    // Bound the read independently of the metadata: a file can grow between
+    // the check and the read. Never allocate more than the limit plus one.
+    if let Err(error) = file.take(MANIFEST_LIMIT + 1).read_to_end(&mut bytes) {
+        return ManifestVersion {
+            version: None,
+            problem: Some(format!("Could not read release-manifest.json: {error}")),
+        };
+    }
     if bytes.len() as u64 > MANIFEST_LIMIT {
         return ManifestVersion {
             version: None,
