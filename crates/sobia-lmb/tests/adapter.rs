@@ -618,6 +618,36 @@ fn unknown_lmb_versions_are_visible_but_strictly_read_only() {
 }
 
 #[test]
+fn preset_identity_requires_lmbs_current_settings_fingerprint() {
+    let demo = include_str!("../../../fixtures/demo-lmb.toml");
+    let verified = fixture(demo, SUPPORTED_LMB_VERSION);
+    let snapshot = load_snapshot(verified.path()).unwrap();
+    assert_eq!(snapshot.baseline.preset_id.as_deref(), Some("ps5_pro"));
+    assert_eq!(snapshot.baseline.preset_name, "PS5 Pro");
+    assert!(!snapshot.baseline.summary.contains("unverified"));
+
+    // A stale stamp after a quality edit must not be presented as active.
+    let edited = demo.replace("hair_tile_shadows = true", "hair_tile_shadows = false");
+    assert_ne!(edited, demo);
+    let stale = fixture(&edited, SUPPORTED_LMB_VERSION);
+    let snapshot = load_snapshot(stale.path()).unwrap();
+    assert_eq!(snapshot.baseline.preset_name, "PS5 Pro (unverified stamp)");
+    assert!(
+        snapshot
+            .baseline
+            .summary
+            .contains("stamp missing or changed")
+    );
+    assert_eq!(snapshot.baseline.preset_id.as_deref(), Some("ps5_pro"));
+
+    // Missing stamps are unverified too; the name alone is not trusted.
+    let unstamped = fixture(BASE_CONFIG, SUPPORTED_LMB_VERSION);
+    let snapshot = load_snapshot(unstamped.path()).unwrap();
+    assert_eq!(snapshot.baseline.preset_name, "PS5 Pro (unverified stamp)");
+    assert!(snapshot.baseline.summary.contains("reference"));
+}
+
+#[test]
 fn lenient_lmb_syntax_is_rendered_read_only_not_rewritten() {
     let directory = fixture(
         "; legacy comment\n[display]\nhdr = on\n",

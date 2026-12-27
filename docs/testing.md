@@ -18,9 +18,9 @@ by risk, and completion notes say what actually ran.
 
 ### Rust: pure adapter and Tauri boundary
 
-`cargo test --workspace` currently runs **33 tests**:
+`cargo test --workspace` currently runs **34 tests**:
 
-- **23 adapter tests** in `sobia-lmb` (17 integration, 6 core unit tests):
+- **24 adapter tests** in `sobia-lmb` (18 integration, 6 core unit tests):
   install detection and contract gate;
   baseline and HDR summary; preserving comments, unknown keys, ordering, BOM
   and CRLF; backup creation; stale revision, bad input, duplicate and unknown
@@ -30,7 +30,9 @@ by risk, and completion notes say what actually ran.
   before loading; and atomic replacement with no leftover temp file.
   HDR regressions cover separate HUD (150) and scene (203) fallbacks, coupled
   Paper White, mixed-case startup overrides, `[graphics.game]` black-floor
-  ownership, and explicit override removal.
+  ownership, and explicit override removal. Preset identity is checked against
+  LMB's quality-settings SHA-256 fingerprint: a missing or stale stamp is
+  labelled an unverified reference rather than the active preset.
 - **3 Tauri boundary-policy tests**: stable error mapping, package identity, and
   rejection of settings writes while a managed launch is running.
 - **5 launch-boundary tests**: single-flight state transitions, outcome
@@ -109,7 +111,7 @@ overflow at 1080×760. Screenshots are saved under ignored
   HDR fallback/black-floor/case semantics, launch reattachment and direct-write
   refusal, bounded manifest reads, stable control focus, modal focus traps,
   semantic contrast for custom themes, and theme-preview/base seeding.
-  Still open: detecting stale preset stamps, legacy numeric migration and
+  Still open: legacy numeric migration and
   complete unknown-key baselines, rollback reporting after a post-write read
   failure, mixed line-ending refusal, log symlink/growing-file hardening,
   capability minimization, SHA-pinned Actions, small-type/target sizing, and
