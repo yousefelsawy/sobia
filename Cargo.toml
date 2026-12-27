@@ -1,5 +1,6 @@
 [workspace]
-members = ["src-tauri"]
+members = ["crates/sobia-lmb", "src-tauri"]
+exclude = ["third_party/lmb/larp-settings-core"]
 resolver = "3"
 
 [workspace.package]

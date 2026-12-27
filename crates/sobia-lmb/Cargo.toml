@@ -1,0 +1,22 @@
+[package]
+name = "sobia-lmb"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+description = "Safe, version-aware LMB settings and launch adapter for Sobia."
+authors = ["Sobia contributors"]
+
+[dependencies]
+larp-settings-core = { path = "../../third_party/lmb/larp-settings-core" }
+serde = { version = "1.0.230", features = ["derive"] }
+serde_json = "1.0.157"
+sha2 = "0.11.3"
+thiserror = "2.0.24"
+toml_edit = "0.25.22"
+
+[dev-dependencies]
+tempfile = "3"
+
+[lints]
+workspace = true

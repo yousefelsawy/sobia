@@ -1,0 +1,495 @@
+use std::collections::BTreeSet;
+use std::fs::{self, File, OpenOptions};
+use std::io::{self, Read, Write};
+use std::path::{Path, PathBuf};
+use std::time::{SystemTime, UNIX_EPOCH};
+
+use larp_settings_core::toml::LmbDoc;
+use sha2::{Digest, Sha256};
+
+use crate::catalog::{
+    HdrField, baseline_info, build_pages, field_for_path, normalize_input, storage_value,
+};
+use crate::discover::{CONFIG_FILE, inspect_install};
+use crate::document::EditableDocument;
+use crate::error::SobiaError;
+use crate::model::{InstallInfo, NoticeView, SettingChange, SettingsSnapshot};
+
+pub const MAX_CONFIG_BYTES: u64 = 4 << 20;
+pub const LOCK_FILE: &str = ".launcher-start.lock";
+const BACKUP_RETENTION: usize = 40;
+
+pub fn load_snapshot(root: &Path) -> Result<SettingsSnapshot, SobiaError> {
+    let install = inspect_install(root);
+    let bytes = read_config(root)?;
+    let text = decode_utf8(&bytes)?;
+    let locked = lock_is_held(root);
+    Ok(build_snapshot(install, &text, &bytes, locked))
+}
+
+/// Apply all changes atomically or none of them.
+///
+/// `expected_revision` must be the revision returned by the last snapshot.
+/// The caller owns the UI flow; this function owns lock, validation, backup,
+/// replace, and read-back verification.
+pub fn apply_changes(
+    root: &Path,
+    expected_revision: &str,
+    changes: &[SettingChange],
+    backup_root: &Path,
+) -> Result<SettingsSnapshot, SobiaError> {
+    if changes.is_empty() {
+        return Err(SobiaError::NoChanges);
+    }
+
+    let install = inspect_install(root);
+    if !install.supported {
+        return Err(SobiaError::ReadOnly {
+            reason: install
+                .read_only_reason
+                .unwrap_or_else(|| "this installation is not supported for editing".into()),
+        });
+    }
+
+    let lock_path = root.join(LOCK_FILE);
+    let lock = acquire_lock(&lock_path)?;
+    let original = read_config(root)?;
+    reject_if_stale(expected_revision, &original)?;
+    let original_text = decode_utf8(&original)?;
+
+    let (_, issues) = LmbDoc::parse_with_issues(&original_text);
+    if let Some(issue) = issues.first() {
+        return Err(SobiaError::DocumentNotEditable {
+            reason: format!(
+                "LMB's parser reported '{}' on line {}.",
+                issue.message, issue.line
+            ),
+        });
+    }
+    let mut document = EditableDocument::parse(&original_text).map_err(|error| {
+        SobiaError::DocumentNotEditable {
+            reason: format!("strict TOML parsing failed: {error}"),
+        }
+    })?;
+
+    let mut seen: BTreeSet<Vec<String>> = BTreeSet::new();
+    for change in changes {
+        if !seen.insert(change.path.clone()) {
+            return Err(SobiaError::DuplicateChange {
+                setting: change.path.join("."),
+            });
+        }
+        let field = field_for_path(&change.path).ok_or_else(|| SobiaError::UnknownSetting {
+            setting: change.path.join("."),
+        })?;
+        let [section, key] = field.path();
+        match &change.value {
+            Some(value) => {
+                let normalized =
+                    normalize_input(field, value).map_err(|message| SobiaError::InvalidValue {
+                        setting: field.id(),
+                        message,
+                    })?;
+                let stored = storage_value(field, &normalized).map_err(|message| {
+                    SobiaError::InvalidValue {
+                        setting: field.id(),
+                        message,
+                    }
+                })?;
+                document.set(&section, &key, &stored).map_err(|error| {
+                    SobiaError::DocumentNotEditable {
+                        reason: error.to_string(),
+                    }
+                })?;
+            }
+            None => {
+                document.remove(&section, &key).map_err(|error| {
+                    SobiaError::DocumentNotEditable {
+                        reason: error.to_string(),
+                    }
+                })?;
+            }
+        }
+    }
+
+    let next_text = document.render();
+    if next_text == original_text {
+        let snapshot = build_snapshot(install, &original_text, &original, false);
+        drop(lock);
+        return Ok(snapshot);
+    }
+    verify_with_lmb(&next_text)?;
+    let next_bytes = next_text.as_bytes();
+    let next_revision = sha256_hex(next_bytes);
+
+    write_backup(backup_root, root, &original, expected_revision)?;
+    replace_file_atomically(&root.join(CONFIG_FILE), next_bytes)?;
+
+    let actual = fs::read(root.join(CONFIG_FILE)).map_err(|source| SobiaError::Read {
+        path: root.join(CONFIG_FILE),
+        source,
+    })?;
+    if actual != next_bytes || sha256_hex(&actual) != next_revision {
+        let original_path = root.join(CONFIG_FILE);
+        let restored = replace_file_atomically(&original_path, &original);
+        drop(lock);
+        return Err(match restored {
+            Ok(()) => SobiaError::WriteVerificationFailed {
+                reason: "the bytes read after replacement did not match".into(),
+            },
+            Err(error) => SobiaError::AtomicReplaceFailed {
+                reason: format!(
+                    "read-back verification failed and automatic restore also failed: {error}; backup is in {}",
+                    backup_root.display()
+                ),
+            },
+        });
+    }
+
+    let snapshot = build_snapshot(install, &next_text, next_bytes, false);
+    drop(lock);
+    Ok(snapshot)
+}
+
+/// Remove the three startup overrides managed by Sobia's HDR panel.
+pub fn reset_hdr_overrides(
+    root: &Path,
+    expected_revision: &str,
+    backup_root: &Path,
+) -> Result<SettingsSnapshot, SobiaError> {
+    let changes: Vec<SettingChange> = HdrField::ALL
+        .into_iter()
+        .map(|field| SettingChange {
+            path: vec!["overrides".into(), field.override_key().into()],
+            value: None,
+        })
+        .collect();
+    apply_changes(root, expected_revision, &changes, backup_root)
+}
+
+fn build_snapshot(
+    install: InstallInfo,
+    text: &str,
+    bytes: &[u8],
+    locked: bool,
+) -> SettingsSnapshot {
+    let (document, issues) = LmbDoc::parse_with_issues(text);
+    let strict_parse = EditableDocument::parse(text);
+    let strict_error = strict_parse.as_ref().err().cloned();
+    let revision = sha256_hex(bytes);
+
+    let mut read_only_reason = install.read_only_reason.clone();
+    if read_only_reason.is_none()
+        && let Some(issue) = issues.first()
+    {
+        read_only_reason = Some(format!(
+            "LMB's parser reported '{}' on line {}.",
+            issue.message, issue.line
+        ));
+    }
+    if read_only_reason.is_none()
+        && let Some(error) = &strict_error
+    {
+        read_only_reason = Some(format!(
+            "lmb.toml uses syntax Sobia will not rewrite automatically ({error}). It can still be viewed safely, and LMB's tolerant parser remains available."
+        ));
+    }
+    let editable = install.supported && read_only_reason.is_none();
+    let (pages, hdr, changed_count, baseline) = build_pages(&document, editable);
+
+    let mut notices = Vec::new();
+    if let Some(reason) = &read_only_reason {
+        notices.push(NoticeView {
+            id: "read-only-install".into(),
+            severity: "warning".into(),
+            title: if install.is_lmb {
+                "Settings are read-only".into()
+            } else {
+                "LMB was not found in this folder".into()
+            },
+            message: reason.clone(),
+        });
+    }
+    if install.supported && !issues.is_empty() && strict_error.is_none() {
+        notices.push(NoticeView {
+            id: "lint-warning".into(),
+            severity: "warning".into(),
+            title: "Some saved lines were not understood".into(),
+            message: "Sobia can display the rest of the file, but it will not rewrite it while LMB's parser reports errors.".into(),
+        });
+    }
+    if locked {
+        notices.push(NoticeView {
+            id: "lmb-lock".into(),
+            severity: "info".into(),
+            title: "LMB is using its settings".into(),
+            message: "Another LMB launch or save holds the installation lock. Editing is temporarily blocked; reload once the game has exited.".into(),
+        });
+    }
+
+    SettingsSnapshot {
+        install,
+        revision,
+        editable,
+        read_only_reason,
+        locked,
+        baseline,
+        pages,
+        changed_count,
+        hdr,
+        notices,
+    }
+}
+
+fn verify_with_lmb(text: &str) -> Result<(), SobiaError> {
+    let (document, issues) = LmbDoc::parse_with_issues(text);
+    if let Some(issue) = issues.first() {
+        return Err(SobiaError::DocumentNotEditable {
+            reason: format!(
+                "the edited document did not pass LMB's parser: '{}' on line {}.",
+                issue.message, issue.line
+            ),
+        });
+    }
+    let _ = document;
+    EditableDocument::parse(text).map_err(|error| SobiaError::DocumentNotEditable {
+        reason: format!("the edited document is not strict TOML: {error}"),
+    })?;
+    Ok(())
+}
+
+fn read_config(root: &Path) -> Result<Vec<u8>, SobiaError> {
+    let path = root.join(CONFIG_FILE);
+    if !root.is_dir() {
+        return Err(SobiaError::NotAnLmbInstall {
+            reason: "the selected folder does not exist.".into(),
+        });
+    }
+    if !path.is_file() {
+        return Err(SobiaError::ConfigMissing { path });
+    }
+    let file = File::open(&path).map_err(|source| SobiaError::Read {
+        path: path.clone(),
+        source,
+    })?;
+    let metadata = file.metadata().map_err(|source| SobiaError::Read {
+        path: path.clone(),
+        source,
+    })?;
+    if metadata.len() > MAX_CONFIG_BYTES {
+        return Err(SobiaError::ConfigTooLarge {
+            limit: MAX_CONFIG_BYTES,
+        });
+    }
+    let mut bytes = Vec::with_capacity(usize::try_from(metadata.len()).unwrap_or(usize::MAX));
+    file.take(MAX_CONFIG_BYTES + 1)
+        .read_to_end(&mut bytes)
+        .map_err(|source| SobiaError::Read {
+            path: path.clone(),
+            source,
+        })?;
+    if bytes.len() as u64 > MAX_CONFIG_BYTES {
+        return Err(SobiaError::ConfigTooLarge {
+            limit: MAX_CONFIG_BYTES,
+        });
+    }
+    Ok(bytes)
+}
+
+fn decode_utf8(bytes: &[u8]) -> Result<String, SobiaError> {
+    String::from_utf8(bytes.to_vec()).map_err(|_| SobiaError::ConfigNotUtf8)
+}
+
+fn sha256_hex(bytes: &[u8]) -> String {
+    let digest = Sha256::digest(bytes);
+    let mut output = String::with_capacity(digest.len() * 2);
+    for byte in digest {
+        use std::fmt::Write as _;
+        let _ = write!(&mut output, "{byte:02x}");
+    }
+    output
+}
+
+fn reject_if_stale(expected: &str, current: &[u8]) -> Result<(), SobiaError> {
+    let actual = sha256_hex(current);
+    if expected.eq_ignore_ascii_case(&actual) {
+        Ok(())
+    } else {
+        Err(SobiaError::StaleRevision {
+            expected: expected.to_owned(),
+            actual,
+        })
+    }
+}
+
+fn acquire_lock(path: &Path) -> Result<File, SobiaError> {
+    let file = OpenOptions::new()
+        .read(true)
+        .write(true)
+        .create(true)
+        .truncate(false)
+        .open(path)
+        .map_err(|source| SobiaError::Write {
+            path: path.to_path_buf(),
+            source,
+        })?;
+    match file.try_lock() {
+        Ok(()) => Ok(file),
+        Err(std::fs::TryLockError::WouldBlock) => Err(SobiaError::Locked),
+        Err(std::fs::TryLockError::Error(source)) => Err(SobiaError::Write {
+            path: path.to_path_buf(),
+            source,
+        }),
+    }
+}
+
+fn lock_is_held(root: &Path) -> bool {
+    let path = root.join(LOCK_FILE);
+    let Ok(file) = OpenOptions::new().read(true).write(true).open(path) else {
+        return false;
+    };
+    match file.try_lock() {
+        Ok(()) => {
+            let _ = file.unlock();
+            false
+        }
+        Err(std::fs::TryLockError::WouldBlock | std::fs::TryLockError::Error(_)) => true,
+    }
+}
+
+fn write_backup(
+    backup_root: &Path,
+    root: &Path,
+    original: &[u8],
+    revision: &str,
+) -> Result<PathBuf, SobiaError> {
+    fs::create_dir_all(backup_root).map_err(|source| SobiaError::Write {
+        path: backup_root.to_path_buf(),
+        source,
+    })?;
+    let canonical = fs::canonicalize(root).unwrap_or_else(|_| root.to_path_buf());
+    let root_digest = sha256_hex(canonical.to_string_lossy().as_bytes());
+    let prefix = format!("lmb-{}-", &root_digest[..12]);
+    let millis = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .unwrap_or_default()
+        .as_millis();
+    for attempt in 0..100u32 {
+        let name = format!(
+            "{prefix}{millis:013}-{attempt:02}-{}.toml",
+            &revision[..revision.len().min(12)]
+        );
+        let path = backup_root.join(name);
+        match OpenOptions::new().write(true).create_new(true).open(&path) {
+            Ok(mut file) => {
+                file.write_all(original)
+                    .and_then(|()| file.sync_all())
+                    .map_err(|source| SobiaError::Write {
+                        path: path.clone(),
+                        source,
+                    })?;
+                prune_backups(backup_root, &prefix);
+                return Ok(path);
+            }
+            Err(error) if error.kind() == io::ErrorKind::AlreadyExists => {}
+            Err(source) => {
+                return Err(SobiaError::Write {
+                    path: path.clone(),
+                    source,
+                });
+            }
+        }
+    }
+    Err(SobiaError::Write {
+        path: backup_root.to_path_buf(),
+        source: io::Error::new(
+            io::ErrorKind::AlreadyExists,
+            "could not allocate a backup filename",
+        ),
+    })
+}
+
+fn prune_backups(directory: &Path, prefix: &str) {
+    let Ok(entries) = fs::read_dir(directory) else {
+        return;
+    };
+    let mut files: Vec<PathBuf> = entries
+        .filter_map(Result::ok)
+        .map(|entry| entry.path())
+        .filter(|path| {
+            path.is_file()
+                && path
+                    .file_name()
+                    .and_then(|name| name.to_str())
+                    .is_some_and(|name| {
+                        name.starts_with(prefix)
+                            && std::path::Path::new(name)
+                                .extension()
+                                .is_some_and(|extension| extension.eq_ignore_ascii_case("toml"))
+                    })
+        })
+        .collect();
+    files.sort();
+    if files.len() <= BACKUP_RETENTION {
+        return;
+    }
+    for path in files.iter().take(files.len() - BACKUP_RETENTION) {
+        let _ = fs::remove_file(path);
+    }
+}
+
+fn replace_file_atomically(path: &Path, bytes: &[u8]) -> Result<(), SobiaError> {
+    let parent = path
+        .parent()
+        .ok_or_else(|| SobiaError::AtomicReplaceFailed {
+            reason: "lmb.toml has no parent directory".into(),
+        })?;
+    let permissions = fs::metadata(path)
+        .map_err(|source| SobiaError::Read {
+            path: path.to_path_buf(),
+            source,
+        })?
+        .permissions();
+    let nonce = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .unwrap_or_default()
+        .as_nanos();
+    let temp = parent.join(format!(
+        ".lmb.toml.sobia-{}-{nonce}.tmp",
+        std::process::id()
+    ));
+    let result = (|| -> Result<(), SobiaError> {
+        let mut file = OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .open(&temp)
+            .map_err(|source| SobiaError::Write {
+                path: temp.clone(),
+                source,
+            })?;
+        file.write_all(bytes)
+            .and_then(|()| file.sync_all())
+            .map_err(|source| SobiaError::Write {
+                path: temp.clone(),
+                source,
+            })?;
+        drop(file);
+        let _ = fs::set_permissions(&temp, permissions);
+        fs::rename(&temp, path).map_err(|error| SobiaError::AtomicReplaceFailed {
+            reason: error.to_string(),
+        })
+    })();
+    if result.is_err() {
+        let _ = fs::remove_file(&temp);
+    }
+    result
+}
+
+/// Build a small read-only metadata check for callers that need the current baseline
+/// without applying settings. It is deliberately not a write path.
+pub fn describe_baseline(root: &Path) -> Result<crate::model::BaselineInfo, SobiaError> {
+    let bytes = read_config(root)?;
+    let text = decode_utf8(&bytes)?;
+    let (document, _) = LmbDoc::parse_with_issues(&text);
+    Ok(baseline_info(&document))
+}
