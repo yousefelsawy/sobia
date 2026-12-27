@@ -47,7 +47,10 @@ binaries.
   switching work. Do not rely on chat memory surviving compaction.
 - **Verify before claiming.** Run focused and relevant full checks. State what
   was actually run and what was not. Automated fixtures cannot prove VRR
-  behavior on a monitor or a physical nits measurement.
+  behavior on a monitor or a physical nits measurement. The reported VRR gamma
+  flicker belongs to the LMB launcher's own UI using VRR, not to the game;
+  verify Sobia's headless path on real hardware before claiming the symptom is
+  gone.
 - **Audit independently.** Before a substantial merge, use subagents for at
   least schema/config safety, security/launch-boundary review, and UI/accessibility
   review as applicable. Assign disjoint scopes, ask for evidence, and record

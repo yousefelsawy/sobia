@@ -6,35 +6,110 @@
 Sobia is an independent desktop layer for an existing LMB installation. It
 edits the settings you already share with LMB, explains what they do, shows
 what differs from the selected baseline, and launches the game through LMB's
-own headless path. It is not an LMB fork and does not ship a game or runtime.
+own official headless path. It is not an LMB fork and does not ship a game,
+runtime, mods, or third-party brand assets.
 
-> **Status:** pre-release development. The first supported contract is LMB
-> 0.9.1 on Windows x64. Screenshots, download artifacts, and release notes will
-> be added here as milestones land.
+> **Status:** 0.1 development preview, built with Tauri 2, React, TypeScript,
+> and Rust. The verified contract is LMB 0.9.1 on Windows x64. Signed
+> installers and release artifacts are not published yet; build from source
+> below to try it.
 
-## Planned first release
+![Sobia overview with synthetic demo settings](docs/screenshots/overview.png)
 
-- A quiet near-black and amethyst interface that can be recoloured, with
-  accessible presets and a local theme editor.
-- Graphics, display/HDR, controls, launch, and advanced settings with readable
-  descriptions and search.
-- A **Changed** view with a truthful baseline, per-setting revert, section
-  resets, and undo.
-- Independent HDR controls: HUD paper white, scene paper white, and black-floor
-  cleanup without the coupled slider surprise.
-- Safe, lossless editing of `lmb.toml`, with locking, backups, and clear
-  conflict handling.
-- One obvious **Play** action powered by the official hidden
-  `larp-launcher.exe --play` path.
+*Browser preview using synthetic demo settings and no real game installation.*
 
-Sobia deliberately leaves install preparation, texture baking, mod management,
-saves, achievements, shader-cache repair, and LMB updates to LMB.
+## What works now
+
+- **Quiet, editable appearance.** Obsidian Amethyst is the near-black default.
+  Midnight Iris, Aubergine Dusk, and Paper Lilac are included. A customizer
+  derives a full palette from four base colors, previews it live, and refuses
+  to save combinations that fail the contrast checks.
+- **Explained settings.** Graphics, Display & HDR, Controls, HUD & overlay,
+  Launch, and Advanced pages group real LMB 0.9.1 controls with plain-language
+  descriptions, units, baselines, and application timing.
+- **Changed, with ownership.** A single view compares the current file with
+  the selected preset or factory baseline. Revert one setting, a section, or
+  everything after confirmation. The latest saved change also has a one-step
+  **Undo** in its confirmation toast.
+- **Independent HDR startup controls.** HUD paper white, scene paper white,
+  and near-black floor cleanup can be pinned as explicit startup targets. The
+  starting profile uses **HUD 120 nits, scene 203 nits, floor 0**. Without
+  overrides, LMB 0.9.1 falls back to HUD 150 nits and scene 203 nits; a
+  coupled `display.hdr_paper_white` value supplies both instead. Changing HUD
+  luminance never edits the other targets.
+- **Peak brightness from the main display.** The HDR studio also shows LMB's
+  HDR peak-brightness target. While Windows HDR is active, Sobia reads the
+  primary display's peak from Windows and captures it into
+  `display.hdr_peak_nits` (with Undo). While HDR is off, Windows only exposes
+  an SDR desktop value, so Sobia leaves your saved peak alone and offers a
+  **Refresh from display** action for when HDR is active.
+- **Lossless, guarded writes.** Sobia preserves comments, ordering, unknown
+  keys, CRLF-only line endings, and a UTF-8 BOM where present (mixed-ending
+  input is not yet preserved as mixed). Every write checks format strictness
+  and revision, takes LMB's start lock, backs up the original outside the
+  install, then replaces the file atomically and verifies bytes.
+- **Official launch.** **Play** runs the install's own
+  `larp-launcher.exe --play` from its root with no console or native launcher
+  window exposed on the normal path. Sobia observes the process, disables
+  editing while LMB holds its lock and the native launch state says it is
+  running, re-attaches after a renderer reload, reloads settings when the
+  session ends, and shows a local, bounded log excerpt on failure. If LMB
+  itself raises a native error dialog, Sobia cannot dismiss it. **LMB's own
+  runtime keeps its HDR automation:** with LMB's Automatic HDR detection
+  enabled, it turns Windows
+  HDR on for the game on the selected monitor and turns it off again when the
+  game ends, but only if it was the one that switched it on. Sobia does not
+  toggle Windows HDR itself and does not change those LMB settings.
+- **Find anything.** Search across settings, their descriptions, paths, and
+  values with `Ctrl+K`, then jump to the matching row and its detail panel.
+
+![Independent HDR controls](docs/screenshots/hdr.png)
+
+## HDR and launch limits
+
+- The HUD, scene, and black-floor values are **startup targets**, not a
+  measurement of photons or monitor output. LMB 0.9.1 resolves explicit
+  startup overrides before its normal coupled Paper White path.
+- Peak brightness is also a target. Windows' active-HDR report depends on the
+  display, driver, and Windows HDR Calibration, and can be a full-scale value
+  rather than the panel's measured capability. Treat the captured number as a
+  practical highlight ceiling and adjust it if your panel needs a different
+  value.
+- LMB's live F10 Paper White control can still recouple HUD and scene for that
+  session. Sobia keeps the split in `lmb.toml` and restores it at the next
+  launch. Use Sobia's HUD control rather than F10 when you want them separate.
+- “Black floor 0” is LMB's near-black cleanup parameter, not a guarantee that
+  every pixel is physically black and not a full-range brightness control.
+- **The reported VRR flicker is attributed to the LMB launcher's own UI, not
+  the game.** The operator diagnosis is that LMB's launcher uses VRR for its
+  own UI; on OLED displays that can disturb gamma and appear as brightness
+  flicker before the game is running. Sobia did not instrument this symptom
+  independently. Sobia's
+  **Play** action uses LMB's official headless `--play` path, so that launcher
+  UI is not shown. Whether this fully avoids the symptom across every GPU,
+  driver, and display combination has **not** yet been verified on real
+  hardware; check on your display.
+- Sobia supports the 0.9.1 install contract. Other versions and incompatible
+  tolerant syntax are displayed read-only and are not launchable from Sobia.
+
+## Not in this preview yet
+
+- A signed installer/release channel; current builds are from source.
+- A backup browser, multi-step undo/redo history, or custom-theme import/export.
+- Remaining release hardening: legacy LMB migration/numeric-alias coverage,
+  complete unknown-key baselines and rollback reporting, log-path and
+  capability minimization, small-type/target sizing and full screen-reader
+  review. See [testing](docs/testing.md) for the maintained list.
+
+Sobia deliberately leaves install preparation, texture baking, mod
+management, saves, achievements, shader-cache repair, and LMB updates to LMB.
 
 ## Requirements
 
-- Windows 10/11 x64 with WebView2 (already present on current Windows systems)
-- A working, prepared LMB 0.9.1 installation
-- For development: Node.js 24+, npm, Rust 1.88+, and the MSVC C++ build tools
+- Windows 10/11 x64 with WebView2
+- A prepared LMB 0.9.1 installation with `lmb.toml` and its official launcher
+- For development: Node.js 24+, npm, Rust (CI uses 1.100.1), and the MSVC C++
+  build tools
 
 ## Development
 
@@ -46,23 +121,36 @@ npm ci
 npm run tauri -- dev
 ```
 
-Quality gates and test details are in [docs/testing.md](docs/testing.md).
-Contributor workflow and commit expectations are in
+The repository's local pre-push hook refuses direct updates to `main`; changes
+land through pull requests. Do not run automated tests against a real game
+installation or the real runtime executable.
+
+```powershell
+npm run check       # types, lint, 36 unit/component tests, build, formatting, notices
+npm run test:e2e    # 2 browser UI checks with screenshots (needs Edge)
+cargo test --workspace  # 34 Rust tests
+npx tauri build --debug --no-bundle
+```
+
+Quality gates, synthetic fixtures, and current verification gaps are detailed
+in [docs/testing.md](docs/testing.md). Contributor expectations are in
 [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## Documentation
 
 - [Architecture](docs/architecture.md) — boundaries, data flow, and ownership
-- [LMB compatibility](docs/lmb-compatibility.md) — supported contract and HDR
-  behaviour
-- [Design system](docs/design-system.md) — palette, layout, motion, themes
-- [Testing](docs/testing.md) — what must be verified
+- [LMB compatibility](docs/lmb-compatibility.md) — verified contract and HDR
+  behavior
+- [Design system](docs/design-system.md) — palette, layout, motion, and themes
+- [Testing](docs/testing.md) — coverage and what still needs real hardware
 - [Decisions](docs/decisions/) — architecture decision records
 - [Credits](CREDITS.md) — upstream and dependency attribution
+- [Third-party notices](THIRD_PARTY_NOTICES.txt) — generated license inventory
 
-## License
+## Credits and license
 
-Sobia is licensed under [GPL-3.0-or-later](LICENSE). LMB is also
-GPL-3.0-or-later. Sobia is independent and is not endorsed by the LMB
-maintainers or any game publisher.
-Sobia - a calm, themeable launcher and settings studio for Larp More Better
+Sobia and Larp More Better are licensed under
+[GPL-3.0-or-later](LICENSE), and LMB is © its respective contributors. See
+[CREDITS.md](CREDITS.md) for reused upstream code, third-party dependencies,
+and their licenses. Sobia is independent and is not endorsed by the LMB
+maintainers, any game publisher, or any display manufacturer.
