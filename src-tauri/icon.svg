@@ -1,0 +1,36 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
+  <defs>
+    <linearGradient id="bg" x1="112" y1="72" x2="912" y2="952" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#201236"/>
+      <stop offset="0.5" stop-color="#0f0a1b"/>
+      <stop offset="1" stop-color="#07050c"/>
+    </linearGradient>
+    <radialGradient id="glow" cx="0" cy="0" r="1" gradientTransform="translate(732 244) rotate(128) scale(540)">
+      <stop stop-color="#a17bff" stop-opacity="0.34"/>
+      <stop offset="1" stop-color="#a17bff" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="ribbon" x1="272" y1="270" x2="756" y2="836" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#f4edff"/>
+      <stop offset="0.46" stop-color="#c9aeff"/>
+      <stop offset="1" stop-color="#8a62ff"/>
+    </linearGradient>
+    <linearGradient id="edge" x1="150" y1="120" x2="880" y2="940" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#bfa4ff" stop-opacity="0.55"/>
+      <stop offset="0.45" stop-color="#8f70d9" stop-opacity="0.12"/>
+      <stop offset="1" stop-color="#5b3d95" stop-opacity="0.3"/>
+    </linearGradient>
+  </defs>
+  <rect width="1024" height="1024" rx="232" fill="url(#bg)"/>
+  <rect x="10" y="10" width="1004" height="1004" rx="222" fill="none" stroke="url(#edge)" stroke-width="20"/>
+  <rect width="1024" height="1024" rx="232" fill="url(#glow)"/>
+  <path
+    d="M 714 360 C 665 285 584 248 489 251 C 369 255 286 324 287 409 C 288 499 382 531 499 553 C 621 576 709 607 723 693 C 739 792 637 855 503 853 C 395 851 315 803 265 726"
+    fill="none"
+    stroke="url(#ribbon)"
+    stroke-width="112"
+    stroke-linecap="round"
+    stroke-linejoin="round"
+  />
+  <circle cx="757" cy="250" r="25" fill="#e2d4ff"/>
+  <circle cx="800" cy="207" r="9" fill="#bda4ff" opacity="0.8"/>
+</svg>
