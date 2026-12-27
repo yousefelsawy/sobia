@@ -54,10 +54,10 @@ and it does not launch LMB or the game.
 
 ### Frontend
 
-`npm test` currently runs **36 Vitest tests** in five files:
+`npm test` currently runs **38 Vitest tests** in five files:
 
-- 13 color/contrast/WCAG unit tests (including semantic status colors on custom
-  surfaces) and 3 theme-storage tests;
+- 13 color/contrast/WCAG unit tests (including semantic status colors on
+  custom raw and tinted surfaces) and 3 theme-storage tests;
 - 4 synthetic demo-bridge tests (typed snapshot, independent HDR update,
   stale-revision rejection, startup-override reset);
 - 9 React integration tests: overview, editing HUD without touching scene or
@@ -65,7 +65,9 @@ and it does not launch LMB or the game.
   invalid draft, Changed revert with confirmation, `Ctrl+K` search focusing the
   chosen setting, search and confirmation focus traps with opener restoration,
   built-in theme persistence, and seeding a custom palette from a new base;
-- 7 launch-flow React tests with a mocked native bridge: launching with the
+  the search focus request is also checked not to replay after another
+  setting saves, and a confirmed revert restores focus to a stable fallback.
+- 9 launch-flow React tests with a mocked native bridge: launching with the
   chosen root, disabling edits and reloading after exit, showing a failed
   launch and reading a log only on request, recovering when the start call
   itself rejects, and re-attaching after a renderer boot or a backend
@@ -73,6 +75,9 @@ and it does not launch LMB or the game.
   automatic peak capture from an HDR-active primary display and preserving the
   saved value while HDR is off. The native window disables WebView browser
   accelerator keys so DevTools reload shortcuts are not part of the app.
+  Two regression tests cover a failed status lookup during in-progress
+  recovery and during boot: both remain locked and retry instead of releasing
+  editing on an unproven failure.
 
 `npm run test:e2e` runs **2 Playwright checks** against the Vite harness using
 the installed Microsoft Edge. They cover Overview, Display & HDR, Graphics,
@@ -124,16 +129,22 @@ notices required by the bundler.
   display, and use the LMB startup log for chosen values as evidence of
   configuration propagation only.
 - **Remediate remaining audit findings**: independent schema/write, desktop
-  security, and UI/accessibility reviews have been run. Fixed so far include
-  HDR fallback/black-floor/case semantics, launch reattachment and direct-write
+  security, UI/accessibility, and release reviews were followed by a second
+  independent regression audit of the fixes. Fixed areas include HDR
+  fallback/black-floor/case semantics, launch reattachment and direct-write
   refusal, bounded manifest reads, stable control focus, modal focus traps,
-     semantic contrast for custom themes, theme-preview/base seeding, preset
-     stamp verification, mixed-newline read-only handling, automatic restore
-     after read-back verification failure, and bounded/symlink-safe log reads.
-     Still open: legacy numeric migration and complete unknown-key baselines,
-     capability minimization, SHA-pinned Actions, small-type/target sizing,
-     and full screen-reader review. No release claim until those are resolved
-     or explicitly accepted.
+  semantic contrast for raw and tinted surfaces, theme-preview/base seeding,
+  preset stamp verification, mixed-newline read-only handling, automatic
+  restore after read-back verification failure, and bounded/log-path-safe
+  reads. The regression pass added fail-closed unknown launch states, stopped
+  search-focus replay, and covered focus fallbacks and read-only unset values.
+  Still open or explicitly limited: legacy numeric migration and complete
+  unknown-key baselines; HDR summary does not interpret arbitrary non-managed
+  `[overrides]` aliases; legacy preset stamps are conservatively unverified;
+  growth tail may lag newest bytes; waiter-error/gate/path TOCTOU are local
+  defense-in-depth notes; capability minimization; SHA-pinned Actions;
+  small-type/target sizing; and manual screen-reader review. No release claim
+  until these are resolved or accepted.
 - Additional visual/error-state coverage: first-run welcome/error, locked
   read-only presentation, launch failure panel, malformed config, custom theme
   validation failures, and the packaged window's minimum size.

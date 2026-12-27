@@ -162,8 +162,9 @@ const output = [
   "Rust packages resolved for the Windows x64 target (normal and build edges).",
   "Sobia itself is GPL-3.0-or-later (see LICENSE). The vendored LMB settings core",
   "and Sobia's own crates are covered in CREDITS.md and third_party/lmb/.",
-  "License texts below are reproduced from each package; line endings were",
-  "normalized and duplicate texts share one numbered section.",
+  "License texts below are reproduced from package sources or supplemented",
+  "from the upstream project where an archive omits its license file; line",
+  "endings are normalized and duplicate texts share one numbered section.",
   "",
   ...inventory(`RUST PACKAGES (${cargo.length})`, cargo),
   ...inventory(`NODE RUNTIME PACKAGES (${npm.length})`, npm),
@@ -197,6 +198,7 @@ if (process.argv.includes("--check")) {
   );
 }
 if (missing.length > 0) {
+  process.exitCode = 1;
   process.stdout.write(`Packages without a license file (${missing.length}):\n`);
   for (const pkg of missing)
     process.stdout.write(`  ${pkg.name}@${pkg.version} (${pkg.license})\n`);

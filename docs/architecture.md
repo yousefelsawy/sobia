@@ -182,7 +182,9 @@ Current implementation:
   Candidate paths reject symlink/reparse components, traversal, and targets
   outside the selected root. The tail is read through a bounded `take` on one
   open handle, so a file growing after its metadata read cannot exceed the
-  window; only the last complete lines are returned.
+  window. The bounded tail may drop or retain a partial edge line, and a file
+  growing by more than the window mid-read can make the returned bytes lag the
+  newest EOF until a later request.
 - LMB's runtime owns Windows HDR automation using its `display.hdr`,
   `display.hdr_auto`, and monitor selection settings: when it switches HDR on
   for the game it switches it off at exit. Sobia's shell does not toggle
