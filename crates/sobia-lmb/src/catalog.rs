@@ -267,7 +267,7 @@ fn choice_label(value: &str) -> String {
                     let mut chars = lower.chars();
                     chars
                         .next()
-                        .map(|first| format!("{first}{}", chars.as_str()))
+                        .map(|first| format!("{}{}", first.to_ascii_uppercase(), chars.as_str()))
                         .unwrap_or_default()
                 }
             }
