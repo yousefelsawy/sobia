@@ -113,6 +113,7 @@ export default function App({ bridge = defaultBridge }: AppProps) {
   const launching = launch.phase === "running";
   const toastCounter = useRef(0);
   const contentRef = useRef<HTMLElement>(null);
+  const focusAfterBusy = useRef<HTMLElement | null>(null);
 
   const notify = useCallback(
     (tone: ToastState["tone"], message: string, undo?: SettingChange[]) => {
@@ -136,6 +137,15 @@ export default function App({ bridge = defaultBridge }: AppProps) {
     if (reducedMotion === null) delete root.dataset.reducedMotion;
     else root.dataset.reducedMotion = String(reducedMotion);
   }, [reducedMotion]);
+
+  useEffect(() => {
+    if (busy) return;
+    const target = focusAfterBusy.current;
+    focusAfterBusy.current = null;
+    if (target?.isConnected && !target.matches(":disabled")) {
+      target.focus({ preventScroll: true });
+    }
+  }, [busy]);
 
   // A live theme preview belongs to the Appearance studio. Leaving the page
   // restores the saved theme instead of leaking an unsaved draft elsewhere.
@@ -437,6 +447,8 @@ export default function App({ bridge = defaultBridge }: AppProps) {
   ): Promise<boolean> => {
     if (!snapshot || busy || launching) return false;
     const current = snapshot;
+    const focused = document.activeElement;
+    focusAfterBusy.current = focused instanceof HTMLElement ? focused : null;
     const undo = previousValues(current, changes);
     setBusy(true);
     try {
