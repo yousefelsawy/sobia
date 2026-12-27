@@ -99,8 +99,10 @@ It never edits runtime binaries.
    The backend reloads and refuses if the file changed or another writer owns
    the lock.
 3. **Persist** — hold the shared lock, write to a temp file in the same
-   directory, flush/replace atomically, verify the result can be parsed, and
-   keep a recovery snapshot in Sobia's app data.
+   directory, flush/replace atomically, read back and compare the exact bytes
+   and hash, restore the original if that verification fails (including a read
+   error), and keep a recovery snapshot in Sobia's app data. If restoration
+   itself fails, the error names both failures and the backup location.
 4. **Refresh** — return a fresh view model and revision. Nothing in the UI
    assumes a write succeeded until this response arrives.
 
@@ -177,6 +179,10 @@ Current implementation:
   surface. Release verification must still exercise the packaged window.
 - log reading is restricted to the known relative names, bounded to a tail of
   24,000 bytes and 12,000 output characters, and never exposes arbitrary files.
+  Candidate paths reject symlink/reparse components, traversal, and targets
+  outside the selected root. The tail is read through a bounded `take` on one
+  open handle, so a file growing after its metadata read cannot exceed the
+  window; only the last complete lines are returned.
 - LMB's runtime owns Windows HDR automation using its `display.hdr`,
   `display.hdr_auto`, and monitor selection settings: when it switches HDR on
   for the game it switches it off at exit. Sobia's shell does not toggle

@@ -18,7 +18,7 @@ by risk, and completion notes say what actually ran.
 
 ### Rust: pure adapter and Tauri boundary
 
-`cargo test --workspace` currently runs **35 tests**:
+`cargo test --workspace` currently runs **36 tests**:
 
 - **25 adapter tests** in `sobia-lmb` (19 integration, 6 core unit tests):
   install detection and contract gate;
@@ -36,9 +36,10 @@ by risk, and completion notes say what actually ran.
   labelled an unverified reference rather than the active preset.
 - **3 Tauri boundary-policy tests**: stable error mapping, package identity, and
   rejection of settings writes while a managed launch is running.
-- **5 launch-boundary tests**: single-flight state transitions, outcome
+- **6 launch-boundary tests**: single-flight state transitions, outcome
   recording, refusal of an unverified folder without spawning, log allow-list
-  and known-file selection, and bounded tail handling even for large logs.
+  and known-file selection, bounded tail handling even for large logs, and
+  rejection of traversal/symlinked log candidates on supported systems.
 - **2 display-detection tests**: luminance rounding/bounds and a real local
   probe that only reports a peak while Windows HDR is active.
 
@@ -126,13 +127,13 @@ notices required by the bundler.
   security, and UI/accessibility reviews have been run. Fixed so far include
   HDR fallback/black-floor/case semantics, launch reattachment and direct-write
   refusal, bounded manifest reads, stable control focus, modal focus traps,
-  semantic contrast for custom themes, and theme-preview/base seeding.
-  Still open: legacy numeric migration and
-  complete unknown-key baselines, rollback reporting after a post-write read
-  failure, log symlink/growing-file hardening,
-  capability minimization, SHA-pinned Actions, small-type/target sizing, and
-  full screen-reader review. No release claim until those are resolved or
-  explicitly accepted.
+     semantic contrast for custom themes, theme-preview/base seeding, preset
+     stamp verification, mixed-newline read-only handling, automatic restore
+     after read-back verification failure, and bounded/symlink-safe log reads.
+     Still open: legacy numeric migration and complete unknown-key baselines,
+     capability minimization, SHA-pinned Actions, small-type/target sizing,
+     and full screen-reader review. No release claim until those are resolved
+     or explicitly accepted.
 - Additional visual/error-state coverage: first-run welcome/error, locked
   read-only presentation, launch failure panel, malformed config, custom theme
   validation failures, and the packaged window's minimum size.

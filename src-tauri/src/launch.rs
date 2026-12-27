@@ -1,6 +1,6 @@
 use std::cmp::Reverse;
-use std::fs::{self, File};
-use std::io::{Read, Seek, SeekFrom};
+use std::fs::{self, File, Metadata};
+use std::io::{self, Read, Seek, SeekFrom};
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::sync::{Arc, Mutex, PoisonError, mpsc};
@@ -197,20 +197,28 @@ fn spawn(plan: &LaunchPlan) -> std::io::Result<std::process::Child> {
 
 /// Return a bounded, read-only excerpt from the newest known LMB log.
 pub fn read_log(root: &Path) -> Option<LaunchLogExcerpt> {
-    let mut candidates: Vec<(SystemTime, String, PathBuf)> = ALLOWED_LOGS
-        .iter()
-        .filter_map(|relative| {
-            let path = root.join(relative);
-            let metadata = fs::metadata(&path).ok()?;
-            if !metadata.is_file() {
-                return None;
-            }
-            Some((metadata.modified().ok()?, (*relative).to_owned(), path))
-        })
-        .collect();
+    let mut candidates: Vec<(SystemTime, String, File)> = Vec::new();
+    for relative in ALLOWED_LOGS {
+        let Some(path) = safe_log_path(root, relative) else {
+            continue;
+        };
+        let Ok(file) = File::open(&path) else {
+            continue;
+        };
+        let Ok(metadata) = file.metadata() else {
+            continue;
+        };
+        if !metadata.is_file() {
+            continue;
+        }
+        let Ok(modified) = metadata.modified() else {
+            continue;
+        };
+        candidates.push((modified, (*relative).to_owned(), file));
+    }
     candidates.sort_by_key(|left| Reverse(left.0));
-    for (_, file, path) in candidates {
-        if let Ok(content) = read_tail(&path)
+    for (_, file, handle) in candidates {
+        if let Ok(content) = read_tail(handle)
             && !content.trim().is_empty()
         {
             return Some(LaunchLogExcerpt { file, content });
@@ -219,13 +227,50 @@ pub fn read_log(root: &Path) -> Option<LaunchLogExcerpt> {
     None
 }
 
-fn read_tail(path: &Path) -> std::io::Result<String> {
-    let mut file = File::open(path)?;
+fn is_link(metadata: &Metadata) -> bool {
+    #[cfg(windows)]
+    {
+        use std::os::windows::fs::MetadataExt;
+        const FILE_ATTRIBUTE_REPARSE_POINT: u32 = 0x0400;
+        metadata.file_attributes() & FILE_ATTRIBUTE_REPARSE_POINT != 0
+    }
+    #[cfg(not(windows))]
+    {
+        metadata.file_type().is_symlink()
+    }
+}
+
+fn safe_log_path(root: &Path, relative: &str) -> Option<PathBuf> {
+    let canonical_root = fs::canonicalize(root).ok()?;
+    let mut path = root.to_path_buf();
+    for component in relative.split('/') {
+        if component.is_empty() || component == "." || component == ".." {
+            return None;
+        }
+        path.push(component);
+        let metadata = fs::symlink_metadata(&path).ok()?;
+        if is_link(&metadata) {
+            return None;
+        }
+    }
+    let canonical_file = fs::canonicalize(&path).ok()?;
+    canonical_file.starts_with(&canonical_root).then_some(path)
+}
+
+fn read_tail(mut file: File) -> io::Result<String> {
+    let tail_bytes = usize::try_from(LOG_TAIL_BYTES).expect("log tail window fits in memory");
     let length = file.metadata()?.len();
-    let start = length.saturating_sub(LOG_TAIL_BYTES);
+    let mut start = length.saturating_sub(LOG_TAIL_BYTES);
     file.seek(SeekFrom::Start(start))?;
-    let mut bytes = Vec::new();
-    file.read_to_end(&mut bytes)?;
+    let mut bytes = Vec::with_capacity(tail_bytes);
+    file.take(LOG_TAIL_BYTES + 1).read_to_end(&mut bytes)?;
+    if bytes.len() > tail_bytes {
+        // The file grew after its metadata was read. Retain only the bounded
+        // window and treat the first surviving line as partial.
+        let excess = bytes.len() - tail_bytes;
+        bytes.drain(..excess);
+        start = 1;
+    }
     if start > 0 {
         // Drop a possibly partial first line rather than starting mid-word.
         if let Some(newline) = bytes.iter().position(|byte| *byte == b'\n') {
@@ -407,5 +452,26 @@ fn main() {
         assert!(excerpt.content.len() <= LOG_OUTPUT_CHARS);
         assert!(excerpt.content.chars().count() <= LOG_OUTPUT_CHARS);
         assert!(!excerpt.content.contains("header"));
+    }
+
+    #[test]
+    fn log_reader_rejects_traversal_and_symlinked_candidates() {
+        let directory = tempfile::tempdir().unwrap();
+        let outside = tempfile::tempdir().unwrap();
+        fs::create_dir_all(directory.path().join("logs")).unwrap();
+        let private = outside.path().join("private.log");
+        fs::write(&private, "private content must not be read").unwrap();
+        assert!(safe_log_path(directory.path(), "../private.log").is_none());
+        assert!(safe_log_path(directory.path(), "logs/../../private.log").is_none());
+
+        let link = directory.path().join("logs").join("play.log");
+        #[cfg(windows)]
+        let linked = std::os::windows::fs::symlink_file(&private, &link).is_ok();
+        #[cfg(not(windows))]
+        let linked = std::os::unix::fs::symlink(&private, &link).is_ok();
+        if linked {
+            assert!(safe_log_path(directory.path(), "logs/play.log").is_none());
+            assert!(read_log(directory.path()).is_none());
+        }
     }
 }
