@@ -168,9 +168,20 @@ export default function App({ bridge = defaultBridge }: AppProps) {
         return;
       }
       try {
-        const next = await bridge.loadSettings(savedRoot);
+        const [next, previousLaunch] = await Promise.all([
+          bridge.loadSettings(savedRoot),
+          bridge.launchStatus().catch(() => null),
+        ]);
         if (cancelled) return;
         setSnapshot(next);
+        if (previousLaunch) {
+          setLaunch(previousLaunch);
+          if (previousLaunch.phase === "failed") {
+            setLaunchError(
+              previousLaunch.error ?? "LMB ended with a problem. Check the launch log.",
+            );
+          }
+        }
         setBootStatus("ready");
       } catch (error) {
         if (cancelled) return;
@@ -185,7 +196,9 @@ export default function App({ bridge = defaultBridge }: AppProps) {
   }, [bridge]);
 
   useEffect(() => {
-    if (!toast) return;
+    // An undoable confirmation waits until it is used or dismissed instead of
+    // racing keyboard and screen-reader users against a short timer.
+    if (!toast || (toast.undo?.length ?? 0) > 0) return;
     const id = window.setTimeout(() => {
       setToast((current) => (current?.id === toast.id ? null : current));
     }, 6500);
@@ -193,7 +206,7 @@ export default function App({ bridge = defaultBridge }: AppProps) {
   }, [toast]);
 
   useEffect(() => {
-    if (bootStatus !== "ready") return;
+    if (bootStatus !== "ready" || confirm) return;
     const onKeyDown = (event: KeyboardEvent) => {
       if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "k") {
         event.preventDefault();
@@ -202,7 +215,7 @@ export default function App({ bridge = defaultBridge }: AppProps) {
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [bootStatus]);
+  }, [bootStatus, confirm]);
 
   // LMB's start lock is held for the lifetime of the game. Re-read when it
   // releases, so controls re-enable and any LMB-side repair is reflected.
@@ -231,11 +244,14 @@ export default function App({ bridge = defaultBridge }: AppProps) {
     if (launch.phase !== "running") return;
     let cancelled = false;
     let timer: number | undefined;
+    let consecutiveErrors = 0;
 
     const poll = async () => {
       try {
         const next = await bridge.launchStatus();
         if (cancelled) return;
+        consecutiveErrors = 0;
+        setLaunchError((current) => (current?.includes("launch status") ? null : current));
         const root = next.root ?? snapshot?.install.root;
         if (next.phase !== "running") {
           let fresh: SettingsSnapshot | null = null;
@@ -274,11 +290,16 @@ export default function App({ bridge = defaultBridge }: AppProps) {
         }
       } catch (error) {
         if (cancelled) return;
+        consecutiveErrors += 1;
         const message = `Sobia couldn’t read LMB’s launch status: ${errorMessage(error)}`;
-        setLaunch((current) => ({ ...current, phase: "failed", error: message }));
-        contentRef.current?.scrollTo?.({ top: 0 });
-        setLaunchError(message);
-        notify("error", message);
+        // A failed status read does not prove LMB exited. Keep the session
+        // single-flight and editing locked while retrying.
+        if (consecutiveErrors === 1) {
+          contentRef.current?.scrollTo?.({ top: 0 });
+          setLaunchError(message);
+          notify("error", message);
+        }
+        timer = window.setTimeout(() => void poll(), 1200);
       }
     };
 
@@ -375,6 +396,18 @@ export default function App({ bridge = defaultBridge }: AppProps) {
       }
       setLaunch(next);
     } catch (error) {
+      if (errorCode(error) === "launchInProgress") {
+        try {
+          const status = await bridge.launchStatus();
+          if (status.phase === "running") {
+            setLaunch(status);
+            notify("info", "LMB is already running. Reattached to its session.");
+            return;
+          }
+        } catch {
+          // Fall through to the original, actionable start error.
+        }
+      }
       const message = errorMessage(error);
       setLaunch({ phase: "failed", exitCode: null, error: message, root });
       contentRef.current?.scrollTo?.({ top: 0 });
@@ -652,7 +685,7 @@ export default function App({ bridge = defaultBridge }: AppProps) {
         onReload={() => void reload()}
       />
 
-      {searchOpen && (
+      {searchOpen && !confirm && (
         <SearchPalette
           snapshot={snapshot}
           onClose={() => setSearchOpen(false)}
