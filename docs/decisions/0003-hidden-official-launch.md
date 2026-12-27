@@ -8,8 +8,9 @@
 LMB's normal launch performs release/title validation, conflict checks,
 settings recovery, locking, runtime selection, and exit propagation. Directly
 starting `larp.exe` from Sobia would duplicate or bypass those moving parts.
-The official launcher UI is visually unwanted and reportedly causes monitor
-flicker.
+The official launcher UI is visually unwanted. It also uses VRR for its own
+UI, which on OLED displays can disturb gamma and produce brightness flicker.
+That reported flicker is an LMB launcher problem, not a game-runtime problem.
 
 ## Decision
 
@@ -26,4 +27,7 @@ game during discovery or automated tests.
   graphics UI are not shown.
 - Launch failures depend partly on LMB's messages, so Sobia must surface its
   logs clearly.
-- VRR behavior with Sobia's own Tauri window is still verified separately.
+- The reported VRR flicker comes from the launcher UI's use of VRR, not the
+  game. Whether avoiding that UI fully removes the OLED gamma symptom still
+  needs real-hardware verification; Sobia's own window should be checked at
+  the same time.

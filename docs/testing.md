@@ -82,10 +82,13 @@ overflow at 1080×760. Screenshots are saved under ignored
   action starts the official LMB headless flow with no native launcher window.
   This has not yet been run for this build. Do not perform it without the user
   present and aware.
-- **VRR and luminance verification** on the real display. Headless tests,
-  screenshots, configuration readback, and logs cannot establish absence of
-  flicker or measured nits. Check the LMB startup log for chosen values as
-  evidence of propagation only.
+- **VRR and luminance verification** on the real display. The reported VRR
+  gamma/brightness flicker comes from the LMB launcher using VRR for its own UI
+  on OLED displays, not from the game. Sobia's headless launch avoids showing
+  that launcher UI, but headless tests, screenshots, configuration readback,
+  and logs cannot prove the symptom is gone or measure nits. Check on the real
+  display, and use the LMB startup log for chosen values as evidence of
+  configuration propagation only.
 - **Independent audits** of schema/write semantics, desktop security, and UI
   accessibility before the repository is made public.
 - Additional visual/error-state coverage: first-run welcome/error, locked
