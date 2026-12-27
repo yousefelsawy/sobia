@@ -1,4 +1,11 @@
-use serde::Serialize;
+use std::path::PathBuf;
+
+use serde::{Deserialize, Serialize};
+use sobia_lmb::{
+    SettingChange, SettingsSnapshot, SobiaError, apply_changes as apply_lmb_changes, load_snapshot,
+    reset_hdr_overrides as reset_lmb_hdr_overrides,
+};
+use tauri::{AppHandle, Manager};
 
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -6,6 +13,43 @@ struct AppInfo {
     name: &'static str,
     version: &'static str,
     description: &'static str,
+}
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct CommandError {
+    code: String,
+    message: String,
+}
+
+impl CommandError {
+    fn new(code: impl Into<String>, message: impl Into<String>) -> Self {
+        Self {
+            code: code.into(),
+            message: message.into(),
+        }
+    }
+}
+
+impl From<SobiaError> for CommandError {
+    fn from(error: SobiaError) -> Self {
+        Self::new(error.code(), error.to_string())
+    }
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct ApplyRequest {
+    root: String,
+    expected_revision: String,
+    changes: Vec<SettingChange>,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct ResetHdrRequest {
+    root: String,
+    expected_revision: String,
 }
 
 #[tauri::command]
@@ -17,11 +61,80 @@ fn app_info() -> AppInfo {
     }
 }
 
+#[tauri::command]
+fn load_settings(root: String) -> Result<SettingsSnapshot, CommandError> {
+    load_snapshot(&PathBuf::from(root)).map_err(CommandError::from)
+}
+
+#[tauri::command]
+#[allow(clippy::needless_pass_by_value)] // Tauri's command extractor requires an owned handle.
+fn apply_settings(app: AppHandle, request: ApplyRequest) -> Result<SettingsSnapshot, CommandError> {
+    let backups = backup_directory(&app)?;
+    apply_lmb_changes(
+        &PathBuf::from(request.root),
+        &request.expected_revision,
+        &request.changes,
+        &backups,
+    )
+    .map_err(CommandError::from)
+}
+
+#[tauri::command]
+#[allow(clippy::needless_pass_by_value)] // Tauri's command extractor requires an owned handle.
+fn reset_hdr_overrides(
+    app: AppHandle,
+    request: ResetHdrRequest,
+) -> Result<SettingsSnapshot, CommandError> {
+    let backups = backup_directory(&app)?;
+    reset_lmb_hdr_overrides(
+        &PathBuf::from(request.root),
+        &request.expected_revision,
+        &backups,
+    )
+    .map_err(CommandError::from)
+}
+
+fn backup_directory(app: &AppHandle) -> Result<PathBuf, CommandError> {
+    app.path()
+        .app_local_data_dir()
+        .map(|directory| directory.join("backups"))
+        .map_err(|error| {
+            CommandError::new(
+                "appDataUnavailable",
+                format!("Sobia could not locate its application data folder: {error}"),
+            )
+        })
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
-        .invoke_handler(tauri::generate_handler![app_info])
+        .invoke_handler(tauri::generate_handler![
+            app_info,
+            load_settings,
+            apply_settings,
+            reset_hdr_overrides
+        ])
         .run(tauri::generate_context!())
         .expect("error while running Sobia");
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn adapter_errors_keep_a_stable_code_and_readable_message() {
+        let error: CommandError = SobiaError::Locked.into();
+        assert_eq!(error.code, "locked");
+        assert!(error.message.contains("Another LMB launch"));
+    }
+
+    #[test]
+    fn app_identity_matches_the_package() {
+        let info = app_info();
+        assert_eq!(info.name, "Sobia");
+        assert_eq!(info.version, env!("CARGO_PKG_VERSION"));
+    }
 }
