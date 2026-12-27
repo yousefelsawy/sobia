@@ -44,6 +44,12 @@ function createHarness() {
     startLaunch,
     launchStatus,
     readLaunchLog,
+    detectHdrDisplay: async () => ({
+      peakNits: 1532,
+      maxFullFrameNits: 1532,
+      displayName: "\\\\?\\DISPLAY#SYNTHETIC",
+      hdrActive: true,
+    }),
   };
   return {
     bridge,
@@ -147,5 +153,52 @@ describe("official LMB launch flow", () => {
     expect(screen.getByRole("button", { name: "Play via LMB" })).toBeEnabled();
     expect(screen.getByRole("button", { name: /Change LMB folder/ })).toBeEnabled();
     expect(harness.launchStatus).not.toHaveBeenCalled();
+  });
+
+  it("adds peak brightness to the HDR studio and captures the active main display value", async () => {
+    const harness = createHarness();
+    harness.bridge.detectHdrDisplay = vi.fn(async () => ({
+      peakNits: 1000,
+      maxFullFrameNits: 900,
+      displayName: "\\\\?\\DISPLAY#SYNTHETIC_PRIMARY",
+      hdrActive: true,
+    }));
+    const user = userEvent.setup();
+    await openNativeApp(harness);
+    expect(
+      await screen.findByText("Peak brightness captured from main display · 1000 nits"),
+    ).toBeVisible();
+
+    const nav = screen.getByRole("navigation", { name: "LMB settings" });
+    await user.click(within(nav).getByRole("button", { name: "Display & HDR" }));
+    const peakControls = await screen.findAllByRole("spinbutton", { name: "HDR peak brightness" });
+    expect(peakControls).toHaveLength(1);
+    expect(peakControls[0]).toHaveValue(1000);
+    expect(screen.getByText("Captured · display")).toBeVisible();
+    expect(screen.getByText(/Main display reports/)).toHaveTextContent("1000 nits");
+  });
+
+  it("does not capture an SDR desktop reading as an HDR peak while HDR is off", async () => {
+    const harness = createHarness();
+    harness.bridge.detectHdrDisplay = vi.fn(async () => ({
+      peakNits: null,
+      maxFullFrameNits: null,
+      displayName: "\\\\.\\DISPLAY1",
+      hdrActive: false,
+    }));
+    const user = userEvent.setup();
+    await openNativeApp(harness);
+    const nav = screen.getByRole("navigation", { name: "LMB settings" });
+    await user.click(within(nav).getByRole("button", { name: "Display & HDR" }));
+    expect(
+      await screen.findByText(
+        "Windows HDR is off. Peak is captured automatically while HDR is active.",
+      ),
+    ).toBeVisible();
+    expect(screen.getAllByRole("spinbutton", { name: "HDR peak brightness" })).toHaveLength(1);
+    expect(screen.getByRole("spinbutton", { name: "HDR peak brightness" })).toHaveValue(1532);
+    expect(
+      screen.queryByText(/Peak brightness captured from main display/),
+    ).not.toBeInTheDocument();
   });
 });

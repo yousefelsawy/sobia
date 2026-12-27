@@ -3,6 +3,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 
 import { displayValue, whenLabel } from "../lib/format";
 import type {
+  HdrDisplayInfo,
   JsonValue,
   SettingSection,
   SettingsPage,
@@ -21,24 +22,32 @@ interface SettingsPageViewProps {
   snapshot: SettingsSnapshot;
   page: SettingsPage;
   busy: boolean;
+  displayPeak: HdrDisplayInfo | null;
+  detectingPeak: boolean;
+  peakError: string | null;
   selectedSettingId: string | null;
   focusRequest: FocusRequest | null;
   onInspect: (setting: SettingView) => void;
   onChange: (setting: SettingView, value: JsonValue) => void;
   onRevertSettings: (settings: SettingView[], context: string) => void;
   onResetHdrOverrides: () => void;
+  onRefreshPeak: () => void;
 }
 
 export function SettingsPageView({
   snapshot,
   page,
   busy,
+  displayPeak,
+  detectingPeak,
+  peakError,
   selectedSettingId,
   focusRequest,
   onInspect,
   onChange,
   onRevertSettings,
   onResetHdrOverrides,
+  onRefreshPeak,
 }: SettingsPageViewProps) {
   const [collapsed, setCollapsed] = useState<Set<string>>(() => {
     const initial = page.id === "advanced" ? new Set(["raw-block"]) : new Set<string>();
@@ -55,7 +64,28 @@ export function SettingsPageView({
 
   const sections = useMemo(
     () =>
-      page.sections.filter((section) => !(page.id === "display" && section.id === "hdr-startup")),
+      page.sections
+        .filter((section) => !(page.id === "display" && section.id === "hdr-startup"))
+        .map((section) =>
+          page.id === "display" && section.id === "hdr-output"
+            ? {
+                ...section,
+                settings: section.settings.filter(
+                  (setting) => setting.id !== "display.hdr_peak_nits",
+                ),
+              }
+            : section,
+        ),
+    [page],
+  );
+  const peakSetting = useMemo(
+    () =>
+      page.id === "display"
+        ? (page.sections
+            .filter((section) => section.id === "hdr-output")
+            .flatMap((section) => section.settings)
+            .find((setting) => setting.id === "display.hdr_peak_nits") ?? null)
+        : null,
     [page],
   );
   const hdrSettings = useMemo(
@@ -72,9 +102,12 @@ export function SettingsPageView({
 
   useEffect(() => {
     if (!focusRequest) return;
+    const root = document.documentElement;
     const prefersReduced =
-      typeof window.matchMedia === "function" &&
-      window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+      root.dataset.reducedMotion === "true" ||
+      (root.dataset.reducedMotion !== "false" &&
+        typeof window.matchMedia === "function" &&
+        window.matchMedia("(prefers-reduced-motion: reduce)").matches);
     const animation = prefersReduced ? "auto" : "smooth";
     const timer = window.setTimeout(() => {
       const target = rootRef.current?.querySelector<HTMLElement>(
@@ -116,11 +149,16 @@ export function SettingsPageView({
         <HdrStudio
           hdr={snapshot.hdr}
           settings={hdrSettings}
+          peakSetting={peakSetting}
+          displayPeak={displayPeak}
+          detectingPeak={detectingPeak}
+          peakError={peakError}
           disabled={disabled}
           selectedSettingId={selectedSettingId}
           onInspect={onInspect}
           onChange={onChange}
           onReset={onResetHdrOverrides}
+          onRefreshPeak={onRefreshPeak}
         />
       )}
 

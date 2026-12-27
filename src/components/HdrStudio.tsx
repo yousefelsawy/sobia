@@ -1,17 +1,32 @@
-import { Layers, Pin, RotateCcw, Sparkles, Sun, Monitor } from "lucide-react";
+import {
+  Gauge,
+  Layers,
+  LoaderCircle,
+  Monitor,
+  Pin,
+  RefreshCw,
+  RotateCcw,
+  Sparkles,
+  Sun,
+} from "lucide-react";
 
 import { displayValue } from "../lib/format";
-import type { HdrSummary, JsonValue, SettingView } from "../lib/types";
+import type { HdrDisplayInfo, HdrSummary, JsonValue, SettingView } from "../lib/types";
 import { SettingControl } from "./SettingControl";
 
 interface HdrStudioProps {
   hdr: HdrSummary;
   settings: SettingView[];
+  peakSetting: SettingView | null;
+  displayPeak: HdrDisplayInfo | null;
+  detectingPeak: boolean;
+  peakError: string | null;
   disabled: boolean;
   selectedSettingId: string | null;
   onInspect: (setting: SettingView) => void;
   onChange: (setting: SettingView, value: JsonValue) => void;
   onReset: () => void;
+  onRefreshPeak: () => void;
 }
 
 const FIELD_IDS = ["hdr.hud-paper-white", "hdr.scene-paper-white", "hdr.black-floor"];
@@ -19,16 +34,22 @@ const FIELD_IDS = ["hdr.hud-paper-white", "hdr.scene-paper-white", "hdr.black-fl
 export function HdrStudio({
   hdr,
   settings,
+  peakSetting,
+  displayPeak,
+  detectingPeak,
+  peakError,
   disabled,
   selectedSettingId,
   onInspect,
   onChange,
   onReset,
+  onRefreshPeak,
 }: HdrStudioProps) {
   const ordered = FIELD_IDS.map((id) => settings.find((setting) => setting.id === id)).filter(
     (setting): setting is SettingView => setting !== undefined,
   );
   if (ordered.length !== 3) return null;
+  const lanes = peakSetting ? [...ordered, peakSetting] : ordered;
 
   return (
     <section className="hdr-studio" aria-labelledby="hdr-studio-title">
@@ -41,8 +62,8 @@ export function HdrStudio({
           </div>
           <h2 id="hdr-studio-title">The HUD shouldn’t drag the scene with it.</h2>
           <p>
-            These three values are stored as start-up overrides. Pin a comfortable HUD, leave the
-            scene where it belongs, and keep near-black cleanup at zero.
+            Pin the HUD, scene, and near-black floor as startup overrides. Peak brightness is
+            captured from your main display and stored as LMB’s highlight target.
           </p>
         </div>
         <div
@@ -55,16 +76,20 @@ export function HdrStudio({
       </div>
 
       <div className="hdr-lanes">
-        {ordered.map((setting, index) => (
+        {lanes.map((setting, index) => (
           <HdrLane
             key={setting.id}
             setting={setting}
             hdr={hdr}
             index={index}
+            displayPeak={displayPeak}
+            detectingPeak={detectingPeak}
+            peakError={peakError}
             disabled={disabled}
             selected={selectedSettingId === setting.id}
             onInspect={onInspect}
             onChange={onChange}
+            onRefreshPeak={onRefreshPeak}
           />
         ))}
       </div>
@@ -95,17 +120,34 @@ interface HdrLaneProps {
   setting: SettingView;
   hdr: HdrSummary;
   index: number;
+  displayPeak: HdrDisplayInfo | null;
+  detectingPeak: boolean;
+  peakError: string | null;
   disabled: boolean;
   selected: boolean;
   onInspect: (setting: SettingView) => void;
   onChange: (setting: SettingView, value: JsonValue) => void;
+  onRefreshPeak: () => void;
 }
 
-function HdrLane({ setting, hdr, index, disabled, selected, onInspect, onChange }: HdrLaneProps) {
+function HdrLane({
+  setting,
+  hdr,
+  index,
+  displayPeak,
+  detectingPeak,
+  peakError,
+  disabled,
+  selected,
+  onInspect,
+  onChange,
+  onRefreshPeak,
+}: HdrLaneProps) {
   const labelId = `hdr-label-${index}`;
   const descriptionId = `hdr-description-${index}`;
   const isHud = setting.id === "hdr.hud-paper-white";
   const isScene = setting.id === "hdr.scene-paper-white";
+  const isPeak = setting.id === "display.hdr_peak_nits";
   const numeric = typeof setting.value === "number" ? setting.value : 0;
   const isFloor = setting.id === "hdr.black-floor";
   const overridden = isHud
@@ -113,14 +155,31 @@ function HdrLane({ setting, hdr, index, disabled, selected, onInspect, onChange 
     : isScene
       ? hdr.sceneOverridden
       : hdr.blackFloorOverridden;
-  const maximum = isFloor ? 1 : 500;
+  const maximum = isFloor ? 1 : isPeak ? 5000 : 500;
   const percentage = Math.max(2, Math.min(100, (numeric / maximum) * 100));
-  const Icon = isHud ? Sun : isScene ? Monitor : Layers;
-  const tag = overridden ? "Pinned override" : isFloor ? "Default · 0" : "LMB fallback";
+  const Icon = isHud ? Sun : isScene ? Monitor : isFloor ? Layers : Gauge;
+  const captured = Boolean(
+    isPeak &&
+    displayPeak?.hdrActive &&
+    displayPeak.peakNits !== null &&
+    displayPeak.peakNits === numeric,
+  );
+  const pinned = isPeak ? captured || setting.modified : overridden;
+  const tag = isPeak
+    ? captured
+      ? "Captured · display"
+      : setting.modified
+        ? "Custom target"
+        : "Auto · display"
+    : overridden
+      ? "Pinned override"
+      : isFloor
+        ? "Default · 0"
+        : "LMB fallback";
 
   return (
     <article
-      className={`hdr-lane${selected ? " is-selected" : ""}${overridden ? " is-pinned" : ""}`}
+      className={`hdr-lane${selected ? " is-selected" : ""}${pinned ? " is-pinned" : ""}`}
       data-setting-id={setting.id}
       onMouseEnter={() => onInspect(setting)}
       onFocusCapture={() => onInspect(setting)}
@@ -132,8 +191,8 @@ function HdrLane({ setting, hdr, index, disabled, selected, onInspect, onChange 
         <span id={labelId} className="hdr-lane__label">
           {setting.label}
         </span>
-        <span className={`hdr-lane__tag${overridden ? " is-pinned" : ""}`}>
-          {overridden && <Pin size={11} aria-hidden="true" />}
+        <span className={`hdr-lane__tag${pinned ? " is-pinned" : ""}`}>
+          {pinned && <Pin size={11} aria-hidden="true" />}
           {tag}
         </span>
       </div>
@@ -157,6 +216,42 @@ function HdrLane({ setting, hdr, index, disabled, selected, onInspect, onChange 
       <p id={descriptionId} className="hdr-lane__description">
         {setting.description}
       </p>
+      {isPeak && (
+        <div className="hdr-detect">
+          <span className="hdr-detect__status" role="status" aria-live="polite">
+            {detectingPeak ? (
+              <>
+                <LoaderCircle size={12} className="spin" aria-hidden="true" />
+                Reading main display…
+              </>
+            ) : peakError ? (
+              <>Couldn’t read main display. {peakError}</>
+            ) : displayPeak?.hdrActive && displayPeak.peakNits !== null ? (
+              <>
+                Main display reports <strong>{displayPeak.peakNits} nits</strong> while HDR is on.
+              </>
+            ) : displayPeak ? (
+              <>Windows HDR is off. Peak is captured automatically while HDR is active.</>
+            ) : (
+              <>Waiting for the main display’s HDR report.</>
+            )}
+          </span>
+          <button
+            type="button"
+            className="hdr-detect__refresh"
+            onClick={onRefreshPeak}
+            disabled={disabled || detectingPeak}
+            title={
+              displayPeak && !displayPeak.hdrActive
+                ? "Windows only reports reliable HDR peak luminance while HDR is active"
+                : "Read the main display again and capture its HDR peak"
+            }
+          >
+            <RefreshCw size={11} aria-hidden="true" />
+            Refresh from display
+          </button>
+        </div>
+      )}
     </article>
   );
 }

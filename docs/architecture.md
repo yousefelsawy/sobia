@@ -67,8 +67,9 @@ The capability manifest is minimal. Remote content is not loaded; CSP is
 restricted to the bundled application.
 
 The commands currently exposed are `app_info`, `load_settings`,
-`apply_settings`, `reset_hdr_overrides`, `start_launch`, `launch_status`, and
-`read_launch_log`. Folder selection uses the dialog plugin directly. Each
+`apply_settings`, `reset_hdr_overrides`, `start_launch`, `launch_status`,
+`read_launch_log`, and `detect_hdr_display`. Folder selection uses the dialog
+plugin directly. Each
 settings command either takes the exact typed snapshot from `sobia-lmb` or maps
 its structured error into a stable `{ code, message }` object. The lock and
 backup directory are resolved server-side; the webview never chooses a backup
@@ -118,6 +119,11 @@ Current implementation:
   document, validates the result, writes a backup outside the install, replaces
   the file atomically, verifies the bytes, and returns a fresh snapshot.
 - `reset_hdr_overrides` removes only the three Sobia-managed startup keys.
+- HDR fallback reporting follows LMB 0.9.1: HUD defaults to 150 nits and scene
+  to 203 when `display.hdr_paper_white` is absent; when that coupled key is in
+  range it supplies both. Black floor reads `[graphics.game] hdr_black_floor`.
+  Managed override names are matched case-insensitively and folded to their
+  canonical uppercase spelling on write or reset.
 - Invalid, duplicate, unknown, stale, locked, unsupported, or non-round-trippable
   requests stop before any write.
 
@@ -163,6 +169,26 @@ Current implementation:
   snapshot when the process ends.
 - log reading is restricted to the known relative names, bounded to a tail of
   24,000 bytes and 12,000 output characters, and never exposes arbitrary files.
+- LMB's runtime owns Windows HDR automation using its `display.hdr`,
+  `display.hdr_auto`, and monitor selection settings: when it switches HDR on
+  for the game it switches it off at exit. Sobia's shell does not toggle
+  Windows HDR, preserving that lifecycle by starting only the official LMB
+  launcher.
+
+## Display peak detection
+
+`display::primary_hdr_peak` queries DXGI for the active output at desktop origin
+(the main display). While Windows HDR is active it reports the output's maximum
+luminance and full-frame luminance. While Windows HDR is off, the same DXGI
+fields describe the SDR desktop, not the display's HDR capability; Sobia
+therefore reports no peak and never overwrites the saved value from that
+reading. This is a target/hint, not a colorimeter measurement.
+
+The HDR studio exposes LMB's `display.hdr_peak_nits` as a fourth lane. It
+issues one automatic read when a session becomes ready, shows the result in
+the lane, and applies the captured nits with Undo only when a reliable
+HDR-active peak is available. Users can request another read with **Refresh
+from display**.
 
 ## Data ownership
 

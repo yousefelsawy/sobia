@@ -68,7 +68,7 @@ describe("Sobia settings studio", () => {
     await user.click(screen.getByRole("button", { name: "16 changed settings" }));
     expect(await screen.findByText("HUD paper white")).toBeVisible();
     expect(screen.getByText("135 nits")).toBeVisible();
-    expect(screen.getByText("203 nits")).toBeVisible();
+    expect(screen.getByText("150 nits")).toBeVisible();
   });
 
   it("shows all changes under one baseline and reverts a setting through confirmation", async () => {

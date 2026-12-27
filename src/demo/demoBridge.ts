@@ -1,6 +1,7 @@
 import type { Bridge, BridgeError } from "../lib/bridge";
 import type {
   ApplySettingsRequest,
+  HdrDisplayInfo,
   HdrSummary,
   JsonValue,
   LaunchLogExcerpt,
@@ -68,7 +69,7 @@ function deriveHdr(snapshot: SettingsSnapshot): HdrSummary {
   notes.push(
     overridesActive
       ? `Startup overrides are active: HUD ${hudPaperWhite} nits, scene ${scenePaperWhite} nits, black floor ${blackFloor.toFixed(3)}. LMB reads these at the next launch.`
-      : `No HDR startup overrides are set. LMB is using its coupled fallback of ${hudPaperWhite} nits; editing either luminance here pins the values explicitly.`,
+      : `No HDR startup overrides are set. LMB falls back to HUD ${hudPaperWhite} nits and scene ${scenePaperWhite} nits; Sobia uses explicit startup overrides when you edit them.`,
   );
   notes.push(
     "Changing HDR Paper White in F10 can recouple HUD and scene for that session; Sobia's pinned startup values are restored at the next launch.",
@@ -179,6 +180,14 @@ export function createDemoBridge(): Bridge {
     },
     async readLaunchLog(): Promise<LaunchLogExcerpt | null> {
       return null;
+    },
+    async detectHdrDisplay(): Promise<HdrDisplayInfo> {
+      return {
+        peakNits: 1532,
+        maxFullFrameNits: 1532,
+        displayName: "Synthetic HDR preview",
+        hdrActive: true,
+      };
     },
   };
 }

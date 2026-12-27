@@ -18,18 +18,23 @@ by risk, and completion notes say what actually ran.
 
 ### Rust: pure adapter and Tauri boundary
 
-`cargo test --workspace` currently runs **26 tests**:
+`cargo test --workspace` currently runs **31 tests**:
 
-- **19 adapter tests** in `sobia-lmb`: install detection and contract gate;
+- **22 adapter tests** in `sobia-lmb`: install detection and contract gate;
   baseline and HDR summary; preserving comments, unknown keys, ordering, BOM
   and CRLF; backup creation; stale revision, bad input, duplicate and unknown
   path refusal; independent HUD/scene/floor edits and resets; raw-block typing;
   real OS lock sharing; unknown-version and tolerant-syntax read-only behavior;
   malformed/missing files; and atomic replacement with no leftover temp file.
+  HDR regressions cover separate HUD (150) and scene (203) fallbacks, coupled
+  Paper White, mixed-case startup overrides, `[graphics.game]` black-floor
+  ownership, and explicit override removal.
 - **2 Tauri error/identity tests**: stable error mapping and package identity.
 - **5 launch-boundary tests**: single-flight state transitions, outcome
   recording, refusal of an unverified folder without spawning, log allow-list
   and known-file selection, and bounded tail handling even for large logs.
+- **2 display-detection tests**: luminance rounding/bounds and a real local
+  probe that only reports a peak while Windows HDR is active.
 
 One launch test compiles a tiny stub launcher with the local Rust compiler into
 a temporary synthetic LMB 0.9.1 folder, then runs the **real production spawn
@@ -42,7 +47,7 @@ and it does not launch LMB or the game.
 
 ### Frontend
 
-`npm test` currently runs **26 Vitest tests** in five files:
+`npm test` currently runs **28 Vitest tests** in five files:
 
 - 11 color/contrast/WCAG unit tests and 3 theme-storage tests;
 - 4 synthetic demo-bridge tests (typed snapshot, independent HDR update,
@@ -50,10 +55,11 @@ and it does not launch LMB or the game.
 - 5 React integration tests: overview, editing HUD without touching scene or
   floor, Changed revert with confirmation, `Ctrl+K` search/focus, and built-in
   theme persistence;
-- 3 launch-flow React tests with a mocked native bridge: launching with the
+- 5 launch-flow React tests with a mocked native bridge: launching with the
   chosen root, disabling edits and reloading after exit, showing a failed
   launch and reading a log only on request, and recovering when the start call
-  itself rejects.
+  itself rejects. The last two cover automatic peak capture from an
+  HDR-active primary display and preserving the saved value while HDR is off.
 
 `npm run test:e2e` runs **2 Playwright checks** against the Vite harness using
 the installed Microsoft Edge. They cover Overview, Display & HDR, Graphics,
@@ -89,8 +95,9 @@ overflow at 1080×760. Screenshots are saved under ignored
   and logs cannot prove the symptom is gone or measure nits. Check on the real
   display, and use the LMB startup log for chosen values as evidence of
   configuration propagation only.
-- **Independent audits** of schema/write semantics, desktop security, and UI
-  accessibility before the repository is made public.
+- **Remediate audit findings**: independent schema/write, desktop security,
+  and UI/accessibility reviews have been run. Their remaining findings are
+  tracked for fixes before any release claim.
 - Additional visual/error-state coverage: first-run welcome/error, locked
   read-only presentation, launch failure panel, malformed config, custom theme
   validation failures, and the packaged window's minimum size.

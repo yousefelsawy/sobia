@@ -134,6 +134,13 @@ export interface AppInfo {
   description: string;
 }
 
+export interface HdrDisplayInfo {
+  peakNits: number | null;
+  maxFullFrameNits: number | null;
+  displayName: string;
+  hdrActive: boolean;
+}
+
 export type ViewId =
   | "overview"
   | "graphics"

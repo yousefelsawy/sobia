@@ -15,6 +15,7 @@ import { WelcomeScreen } from "./components/WelcomeScreen";
 import { errorCode, errorMessage, getDefaultBridge, type Bridge } from "./lib/bridge";
 import { settingByPath } from "./lib/types";
 import type {
+  HdrDisplayInfo,
   JsonValue,
   LaunchLogExcerpt,
   LaunchStatus,
@@ -73,7 +74,9 @@ function rememberInstall(root: string): void {
 function changesFor(settings: SettingView[]): SettingChange[] {
   return settings.map((setting) => ({
     path: setting.path,
-    value: setting.baseline === null ? null : setting.baseline,
+    // Removing an HDR override returns control to LMB's own fallback rather
+    // than pinning a duplicate override at the baseline value.
+    value: setting.id.startsWith("hdr.") || setting.baseline === null ? null : setting.baseline,
   }));
 }
 
@@ -103,6 +106,10 @@ export default function App({ bridge = defaultBridge }: AppProps) {
   const [launchError, setLaunchError] = useState<string | null>(null);
   const [launchLog, setLaunchLog] = useState<LaunchLogExcerpt | null>(null);
   const [launchLogLoading, setLaunchLogLoading] = useState(false);
+  const [displayPeak, setDisplayPeak] = useState<HdrDisplayInfo | null>(null);
+  const [detectingPeak, setDetectingPeak] = useState(false);
+  const [peakError, setPeakError] = useState<string | null>(null);
+  const autoPeakAttempted = useRef(false);
   const launching = launch.phase === "running";
   const toastCounter = useRef(0);
   const contentRef = useRef<HTMLElement>(null);
@@ -126,9 +133,18 @@ export default function App({ bridge = defaultBridge }: AppProps) {
 
   useEffect(() => {
     const root = document.documentElement;
-    if (reducedMotion === true) root.dataset.reducedMotion = "true";
-    else delete root.dataset.reducedMotion;
+    if (reducedMotion === null) delete root.dataset.reducedMotion;
+    else root.dataset.reducedMotion = String(reducedMotion);
   }, [reducedMotion]);
+
+  // A live theme preview belongs to the Appearance studio. Leaving the page
+  // restores the saved theme instead of leaking an unsaved draft elsewhere.
+  const themePreviewing = theme.previewing;
+  const storedThemeId = theme.state.themeId;
+  const selectStoredTheme = theme.selectTheme;
+  useEffect(() => {
+    if (view !== "appearance" && themePreviewing) selectStoredTheme(storedThemeId);
+  }, [selectStoredTheme, storedThemeId, themePreviewing, view]);
 
   useEffect(() => {
     let cancelled = false;
@@ -420,6 +436,38 @@ export default function App({ bridge = defaultBridge }: AppProps) {
     void applyChanges([{ path: setting.path, value }], `Saved · ${setting.label}`);
   };
 
+  const detectPeak = async (applyCaptured: boolean) => {
+    if (detectingPeak) return;
+    setDetectingPeak(true);
+    setPeakError(null);
+    try {
+      const info = await bridge.detectHdrDisplay();
+      setDisplayPeak(info);
+      if (
+        applyCaptured &&
+        info.hdrActive &&
+        info.peakNits !== null &&
+        snapshot &&
+        !busy &&
+        !launching &&
+        snapshot.editable &&
+        !snapshot.locked
+      ) {
+        const setting = settingByPath(snapshot, ["display", "hdr_peak_nits"]);
+        if (setting?.editable && setting.value !== info.peakNits) {
+          await applyChanges(
+            [{ path: setting.path, value: info.peakNits }],
+            `Peak brightness captured from main display · ${info.peakNits} nits`,
+          );
+        }
+      }
+    } catch (error) {
+      setPeakError(errorMessage(error));
+    } finally {
+      setDetectingPeak(false);
+    }
+  };
+
   const requestRevert = (settings: SettingView[], context: string) => {
     const targets = settings.filter((setting) => setting.modified && setting.editable);
     if (targets.length === 0) return;
@@ -479,6 +527,15 @@ export default function App({ bridge = defaultBridge }: AppProps) {
     setToast(null);
     void applyChanges(changes, "Change undone", false);
   };
+
+  useEffect(() => {
+    if (bootStatus !== "ready" || !snapshot || autoPeakAttempted.current) return;
+    autoPeakAttempted.current = true;
+    void detectPeak(true);
+    // The initial capture runs once when the studio becomes ready; Refresh
+    // from display requests another read on demand.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [bootStatus]);
 
   if (bootStatus === "booting") {
     return (
@@ -561,12 +618,16 @@ export default function App({ bridge = defaultBridge }: AppProps) {
               snapshot={snapshot}
               page={page}
               busy={working}
+              displayPeak={displayPeak}
+              detectingPeak={detectingPeak}
+              peakError={peakError}
               selectedSettingId={activeSettingId}
               focusRequest={focusRequest}
               onInspect={(setting) => setActiveSettingId(setting.id)}
               onChange={updateSetting}
               onRevertSettings={requestRevert}
               onResetHdrOverrides={requestResetHdrOverrides}
+              onRefreshPeak={() => void detectPeak(true)}
             />
           )}
         </main>

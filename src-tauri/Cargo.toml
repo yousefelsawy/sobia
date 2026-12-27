@@ -21,6 +21,14 @@ sobia-lmb = { path = "../crates/sobia-lmb" }
 tauri = { version = "2.13.1", features = [] }
 tauri-plugin-dialog = "2.9.0"
 
+[target.'cfg(windows)'.dependencies]
+windows = { version = "0.62.2", features = [
+    "Win32_Foundation",
+    "Win32_Graphics_Dxgi",
+    "Win32_Graphics_Dxgi_Common",
+    "Win32_Graphics_Gdi",
+] }
+
 [dev-dependencies]
 tempfile = "3"
 

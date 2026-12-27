@@ -5,6 +5,7 @@ import { createDemoBridge } from "../demo/demoBridge";
 import type {
   AppInfo,
   ApplySettingsRequest,
+  HdrDisplayInfo,
   LaunchLogExcerpt,
   LaunchStatus,
   ResetHdrRequest,
@@ -21,6 +22,7 @@ export interface Bridge {
   startLaunch(root: string): Promise<LaunchStatus>;
   launchStatus(): Promise<LaunchStatus>;
   readLaunchLog(root: string): Promise<LaunchLogExcerpt | null>;
+  detectHdrDisplay(): Promise<HdrDisplayInfo>;
 }
 
 export interface BridgeError {
@@ -68,6 +70,7 @@ const nativeBridge: Bridge = {
   startLaunch: (root) => invoke<LaunchStatus>("start_launch", { root }),
   launchStatus: () => invoke<LaunchStatus>("launch_status"),
   readLaunchLog: (root) => invoke<LaunchLogExcerpt | null>("read_launch_log", { root }),
+  detectHdrDisplay: () => invoke<HdrDisplayInfo>("detect_hdr_display"),
 };
 
 export function getDefaultBridge(): Bridge {

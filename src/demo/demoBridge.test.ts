@@ -53,7 +53,7 @@ describe("browser demo bridge", () => {
       root: first.install.root,
       expectedRevision: first.revision,
     });
-    expect(next.hdr.hudPaperWhite).toBe(203);
+    expect(next.hdr.hudPaperWhite).toBe(150);
     expect(next.hdr.scenePaperWhite).toBe(203);
     expect(next.hdr.blackFloor).toBe(0);
     expect(next.changedCount).toBe(first.changedCount - 1);

@@ -89,9 +89,9 @@ For the supported contract Sobia separates:
 
 - **preset-owned quality values** compared with the selected built-in preset;
 - **personal/user values** compared with their documented defaults;
-- **unrecognised raw keys** shown in Advanced and compared with the snapshot from
-  which they were first observed, clearly labelled as such rather than claimed
-  as factory defaults.
+- **unrecognised mapped raw keys** shown read-only in Advanced with an unknown
+  baseline, not claimed as factory defaults. Enumeration of every unknown
+  nested table is still a known gap.
 
 The Changed page names its baseline and shows the old/current value. Resetting
 uses the same ownership rules as LMB, so a quality reset does not silently wipe
@@ -105,14 +105,18 @@ instead:
 
 | Intent | Mapping | Notes |
 |---|---|---|
-| HUD paper white | `[overrides] LARP_HDR_PAPER_WHITE` | HUD-only at startup; target in this project is 120 nits |
-| Scene paper white | `[overrides] LARP_HDR_GAME_NITS` | Scene output target; user wants current 203-nit paper white kept |
-| Black floor | LMB's black-floor/cleanup setting; default 0 | Near-black cleanup, not a full-range brightness control |
+| HUD paper white | `[overrides] LARP_HDR_PAPER_WHITE` | HUD-only at startup; starting profile 120 nits. Without overrides LMB falls back to 150, or to `display.hdr_paper_white` when that coupled key is present |
+| Scene paper white | `[overrides] LARP_HDR_GAME_NITS` | Scene output target; starting profile 203 nits. The same coupled key applies when no split exists; otherwise LMB's fallback is 203 |
+| Black floor | `[overrides] LARP_HDR_FLARE`, falling back to `[graphics.game] hdr_black_floor` | 0–1 cleanup amount, not a full-range brightness or nits control |
+| HDR peak brightness | `[display] hdr_peak_nits`, emitted as `LARP_HDR_PEAK_NITS` when nonzero | Highlight target up to 10,000 nits; 0 lets LMB use the display's report. Sobia shows this in the HDR studio and captures the primary display's Windows report only while Windows HDR is active |
 
 LMB's startup resolution gives explicit environment overrides precedence over
 the normal display setting. The normal live Paper White control in F10 can
 still move both values during that session. Sobia keeps the explicit startup
 split and warns the user; the next launch reapplies the chosen startup values.
+Override variable names are case-insensitive in LMB. Sobia reads mixed-case
+forms and collapses managed overrides to one canonical uppercase spelling on
+write or reset.
 
 The UI must not call the coupled Paper White value "HUD brightness". It must
 not change scene paper white or the black floor when only HUD brightness is
@@ -120,6 +124,9 @@ edited. Values are validated against the supported contract before writing.
 
 A startup log check can report which values LMB recorded. It is evidence of
 config propagation, not a measurement of photons emitted by the monitor.
+Peak values are display/driver/Windows-Calibration dependent. DXGI's
+maximum luminance can be a full-scale fill value rather than measured panel
+capability, and is only meaningful as an HDR peak while Windows HDR is active.
 
 ## Launch contract
 
@@ -134,6 +141,13 @@ config propagation, not a measurement of photons emitted by the monitor.
 Sobia invokes this without exposing the old window, then reports failure text
 and the relevant log. Direct `larp.exe` launching is not the default because it
 would bypass those responsibilities.
+
+LMB's runtime also owns Windows HDR auto-toggle. With LMB's HDR and Automatic
+HDR detection settings enabled, it switches Windows HDR on for the game on the
+selected monitor and restores it off when the game ends, only if that run
+switched it on. Sobia's launcher does not toggle Windows HDR itself and does
+not modify those LMB automation settings, so the official lifecycle remains in
+place.
 
 ## Upstream references
 

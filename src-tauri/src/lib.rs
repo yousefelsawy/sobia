@@ -7,8 +7,10 @@ use sobia_lmb::{
 };
 use tauri::{AppHandle, Manager, State};
 
+mod display;
 mod launch;
 
+use display::HdrDisplayInfo;
 use launch::{LaunchLogExcerpt, LaunchManager, LaunchStartError, LaunchStatus};
 
 #[derive(Debug, Serialize)]
@@ -118,6 +120,12 @@ fn read_launch_log(root: String) -> Option<LaunchLogExcerpt> {
     launch::read_log(&PathBuf::from(root))
 }
 
+#[tauri::command]
+fn detect_hdr_display() -> Result<HdrDisplayInfo, CommandError> {
+    display::primary_hdr_peak()
+        .map_err(|message| CommandError::new("displayDetectionFailed", message))
+}
+
 impl From<LaunchStartError> for CommandError {
     fn from(error: LaunchStartError) -> Self {
         match error {
@@ -154,7 +162,8 @@ pub fn run() {
             reset_hdr_overrides,
             start_launch,
             launch_status,
-            read_launch_log
+            read_launch_log,
+            detect_hdr_display
         ])
         .run(tauri::generate_context!())
         .expect("error while running Sobia");
