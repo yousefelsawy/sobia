@@ -1,5 +1,5 @@
 import { Minus, Plus } from "lucide-react";
-import { useState, type KeyboardEvent } from "react";
+import { useRef, useState, type KeyboardEvent } from "react";
 
 import { displayValue } from "../lib/format";
 import type { JsonValue, SettingView } from "../lib/types";
@@ -29,6 +29,29 @@ export function SettingControl({
   onChange,
 }: SettingControlProps) {
   const blocked = disabled || !setting.editable;
+
+  if (setting.kind === "boolean" && setting.value === null && setting.editable) {
+    return (
+      <div className="control-inline">
+        <span className="switch-state">Unset</span>
+        <select
+          className="field select field--unset"
+          aria-labelledby={labelId}
+          aria-describedby={descriptionId}
+          value=""
+          disabled={blocked}
+          onChange={(event) => {
+            if (event.currentTarget.value === "true") onChange(true);
+            if (event.currentTarget.value === "false") onChange(false);
+          }}
+        >
+          <option value="">Engine default (unset)</option>
+          <option value="true">On</option>
+          <option value="false">Off</option>
+        </select>
+      </div>
+    );
+  }
 
   if (setting.kind === "boolean") {
     const checked = setting.value === true;
@@ -132,8 +155,19 @@ function DraftTextControl({
 }: DraftControlProps) {
   const current = setting.value === null ? "" : String(setting.value);
   const [draft, setDraft] = useState(current);
+  const [lastCurrent, setLastCurrent] = useState(current);
+  const cancelNextBlur = useRef(false);
+  if (lastCurrent !== current) {
+    setLastCurrent(current);
+    setDraft(current);
+  }
 
   const commit = () => {
+    if (cancelNextBlur.current) {
+      cancelNextBlur.current = false;
+      setDraft(current);
+      return;
+    }
     if (draft === current) return;
     onCommit(draft);
   };
@@ -155,6 +189,7 @@ function DraftTextControl({
           event.preventDefault();
           event.currentTarget.blur();
         } else if (event.key === "Escape") {
+          cancelNextBlur.current = true;
           setDraft(current);
           event.currentTarget.blur();
         }
@@ -173,7 +208,14 @@ function DraftNumberControl({
   const current = draftFromValue(setting.value);
   const [draft, setDraft] = useState(current);
   const [invalid, setInvalid] = useState(false);
+  const [lastCurrent, setLastCurrent] = useState(current);
+  const cancelNextBlur = useRef(false);
   const step = setting.step ?? 1;
+  if (lastCurrent !== current) {
+    setLastCurrent(current);
+    setDraft(current);
+    setInvalid(false);
+  }
 
   const bounded = (candidate: number): number => {
     const min = setting.min ?? Number.NEGATIVE_INFINITY;
@@ -183,6 +225,12 @@ function DraftNumberControl({
   };
 
   const commit = () => {
+    if (cancelNextBlur.current) {
+      cancelNextBlur.current = false;
+      setDraft(current);
+      setInvalid(false);
+      return;
+    }
     const trimmed = draft.trim();
     if (trimmed === "") {
       setDraft(current);
@@ -197,18 +245,26 @@ function DraftNumberControl({
       return;
     }
     setInvalid(false);
-    if (numeric === numberOf(setting.value)) return;
-    onCommit(setting.kind === "integer" ? Math.round(numeric) : numeric);
+    const normalized = setting.kind === "integer" ? Math.round(numeric) : numeric;
+    if (normalized === numberOf(setting.value)) {
+      setDraft(current);
+      return;
+    }
+    onCommit(normalized);
   };
 
   const nudge = (direction: 1 | -1) => {
     if (disabled) return;
-    const baseline = Number.isFinite(Number(draft))
-      ? Number(draft)
-      : (numberOf(setting.value) ?? 0);
+    const typed = draft.trim() === "" ? Number.NaN : Number(draft);
+    const baseline = Number.isFinite(typed) ? typed : (numberOf(setting.value) ?? 0);
     const next = bounded(baseline + step * direction);
+    const normalized = setting.kind === "integer" ? Math.round(next) : next;
+    if (normalized === numberOf(setting.value)) {
+      setDraft(current);
+      return;
+    }
     setDraft(String(next));
-    onCommit(setting.kind === "integer" ? Math.round(next) : next);
+    onCommit(normalized);
   };
 
   const handleKeyDown = (event: KeyboardEvent<HTMLInputElement>) => {
@@ -216,6 +272,7 @@ function DraftNumberControl({
       event.preventDefault();
       commit();
     } else if (event.key === "Escape") {
+      cancelNextBlur.current = true;
       setDraft(current);
       setInvalid(false);
       event.currentTarget.blur();

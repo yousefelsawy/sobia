@@ -114,6 +114,20 @@ export function SettingsPageView({
         `[data-setting-id="${focusRequest.settingId}"]`,
       );
       target?.scrollIntoView?.({ behavior: animation, block: "center" });
+      if (target) {
+        const controls = Array.from(
+          target.querySelectorAll<HTMLElement>(
+            "input:not([disabled]), select:not([disabled]), textarea:not([disabled]), button:not([disabled])",
+          ),
+        );
+        const control =
+          controls.find((item) => item.matches("input, select, textarea")) ?? controls[0];
+        if (control) control.focus({ preventScroll: true });
+        else {
+          target.tabIndex = -1;
+          target.focus({ preventScroll: true });
+        }
+      }
     }, 80);
     return () => window.clearTimeout(timer);
   }, [focusRequest, page]);
@@ -310,7 +324,7 @@ function SettingRow({ setting, disabled, selected, onInspect, onChange }: Settin
       </div>
       <div className="setting-action">
         <SettingControl
-          key={`${setting.id}:${JSON.stringify(setting.value)}`}
+          key={setting.id}
           setting={setting}
           labelId={labelId}
           descriptionId={descriptionId}

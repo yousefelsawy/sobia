@@ -205,7 +205,7 @@ function HdrLane({
       </div>
       <div className="hdr-lane__control">
         <SettingControl
-          key={`${setting.id}:${JSON.stringify(setting.value)}`}
+          key={setting.id}
           setting={setting}
           labelId={labelId}
           descriptionId={descriptionId}
