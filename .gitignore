@@ -39,6 +39,7 @@ pnpm-debug.log*
 # Rust and Tauri local output
 *.pdb
 src-tauri/gen/*/target/
+src-tauri/gen/schemas/
 
 # Local-only working documents and agent notes
 docs/local/
