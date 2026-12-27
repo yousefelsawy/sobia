@@ -16,28 +16,30 @@ long sessions in a dim room, not neon or high-glare.
 
 | Token | Default | Purpose |
 |---|---|---|
-| `--bg-canvas` | `#09080d` | Window background |
-| `--bg-surface` | `#100e17` | Main panels |
-| `--bg-raised` | `#17131f` | Cards, fields, selected rows |
-| `--bg-hover` | `#1e192b` | Hover/pressed highlight |
-| `--border-subtle` | `#292237` | Dividers and field borders |
-| `--border-strong` | `#3a3150` | Focused or emphasized containers |
-| `--text-primary` | `#f3effb` | Headings and values |
-| `--text-secondary` | `#b9b0cd` | Labels and descriptions |
-| `--text-muted` | `#857b9c` | Hints and metadata |
-| `--accent` | `#9b7cff` | Primary actions and active indicators |
-| `--accent-strong` | `#b196ff` | Hover/selected accents |
-| `--accent-ink` | `#140e22` | Text on accent fills |
-| `--accent-soft` | `#2a2142` | Tonal chips and selected backgrounds |
-| `--success` | `#72dfb5` | Healthy/ready state |
-| `--warning` | `#f1c56f` | Caution or restart required |
-| `--danger` | `#ff889a` | Errors and destructive actions |
-| `--focus` | `#cdbbff` | Keyboard focus ring |
+| `--color-canvas` | `#08070d` | Window background |
+| `--color-surface` | `#100d18` | Main panels |
+| `--color-raised` | `#181322` | Cards, fields, selected rows |
+| `--color-hover` | `#221b30` | Hover/pressed highlight |
+| `--color-border` | `#2d253e` | Dividers and field borders |
+| `--color-border-strong` | `#473963` | Focused or emphasized containers |
+| `--color-text` | `#f4effc` | Headings and values |
+| `--color-text-secondary` | `#c4bad6` | Labels and descriptions |
+| `--color-text-muted` | `#9a8fb1` | Hints and metadata |
+| `--color-accent` | `#a98cfb` | Primary actions and active indicators |
+| `--color-accent-strong` | `#c0a9ff` | Hover/selected accents |
+| `--color-accent-ink` | `#140c26` | Text on accent fills |
+| `--color-accent-soft` | `#2b2141` | Tonal chips and selected backgrounds |
+| `--color-success` | `#7bdfb9` | Healthy/ready state |
+| `--color-warning` | `#efca83` | Caution or restart required |
+| `--color-danger` | `#ff92a3` | Errors and destructive actions |
+| `--color-focus` | `#d6c4ff` | Keyboard focus ring |
 
 Themes override semantic tokens, not individual component colors. Derived
-tints use color-mix or explicit paired tokens so changing an accent does not
-leave an unreadable button label. Custom themes must pass contrast checks for
-primary text, secondary text, and accent-ink before saving.
+tints use paired token colors so changing an accent does not leave an
+unreadable button label. The implemented model is four base colors—canvas,
+surface, accent, and text—plus a chosen base palette. Every other token is
+derived from those. A custom theme cannot be saved unless its checks for
+primary/secondary text, accent ink, and focus/control contrast all pass.
 
 ## Typography
 
@@ -51,18 +53,22 @@ primary text, secondary text, and accent-ink before saving.
 
 ## Layout
 
-- Top application bar: Sobia wordmark, primary navigation, install status, and
-  a compact search trigger.
-- Left settings rail: grouped categories with clear labels; selected state is
-  visible without relying on color alone.
-- Main panel: page title, short description, then rows. Each row pairs a
-  human label and one-paragraph explanation with its control.
-- Right context card (wide windows): explains the active group, baseline, or
-  setting impact. On narrow windows it collapses below the content.
-- Persistent footer: current install/preset, changed count, and Play. The
-  changed badge opens the Changed page. No decorative element competes with
-  Play.
-- Minimum supported window size must remain usable with keyboard only.
+- Top application bar: Sobia wordmark, page navigation for Graphics,
+  Display & HDR, Controls, HUD & overlay, Launch, and Advanced; compact search
+  trigger, Changed badge, and appearance button.
+- Main column: Overview hero/cards or a page title, plain-language description,
+  then collapsible sections. Each row pairs a label and explanation with its
+  control, baseline, timing badge, and changed marker where needed.
+- Right context card: explains the active page or hovered/focused setting,
+  including value, source, baseline, timing, and an option to revert. It is
+  hidden below 1000 px so the workspace stays usable at the 1040 px Tauri
+  minimum window width.
+- Persistent footer: ready/running/read-only state, baseline summary, version,
+  Reload, and Play. While a launch is running the action shows progress and
+  settings are disabled. No decorative element competes with Play.
+- Keyboard path: `Ctrl+K` opens search, arrow keys move results, Enter selects,
+  Escape closes dialogs/search, and all inputs use native roles and visible
+  focus. Collapsed sections remain operable by keyboard.
 
 ## Motion
 
@@ -72,8 +78,12 @@ primary text, secondary text, and accent-ink before saving.
   offered in Sobia settings.
 - Avoid backdrop blur and expensive full-window effects. They are unnecessary
   background GPU work and can obscure text.
-- A lower-GPU compatibility option may disable compositor-heavy effects. VRR
-  behavior must be verified on real hardware, not inferred from screenshots.
+- A lower-GPU compatibility option may disable compositor-heavy effects. The
+  reported VRR gamma/brightness flicker comes from the LMB launcher using VRR
+  for its own UI on OLED displays, not from the game. Sobia avoids presenting
+  that launcher UI and uses LMB's headless `--play` path. Whether that prevents
+  the symptom for every display and driver still has to be verified on real
+  hardware, not inferred from screenshots.
 
 ## Controls and feedback
 
@@ -82,19 +92,21 @@ primary text, secondary text, and accent-ink before saving.
 - Select menus display the friendly label but commit the stable value.
 - Numeric fields show units and range hints. Draft edits do not write per
   keystroke; commit on blur/Enter or explicit Apply.
-- Saved feedback is subtle and announced with a live region. Errors stay until
-  acknowledged and explain recovery.
+- Saved feedback is subtle and announced with a live role. Field errors explain
+  the accepted range; launch failures stay in an alert card until dismissed and
+  keep the explanatory log behind an explicit **Show log excerpt** action.
 - Reset/revert controls name exactly what will change. Unknown/raw values are
   never silently discarded.
 - Color is never the only carrier of a state.
 
 ## Theme model
 
-Themes are saved locally. A theme consists of named color tokens and metadata
-(name, dark/light base, author, version). The editor offers color pickers plus
-live preview and contrast diagnostics. Sobia ships several accessible presets,
-with Obsidian Amethyst as the default.
+Themes are saved locally in WebView preference storage. A built-in theme is a
+versioned semantic token set. A custom theme is data: name, base palette, and
+four colors. The editor offers color pickers, live preview, contrast
+diagnostics, and Save. Four presets ship: Obsidian Amethyst (default), Midnight
+Iris, Aubergine Dusk, and Paper Lilac.
 
 Themes are data, not CSS from disk: no arbitrary style injection, remote
-imports, or scripts. Export is plain JSON and import validates token names and
-color values.
+imports, or scripts. JSON import/export and multiple custom-theme slots are
+not implemented in this preview.
