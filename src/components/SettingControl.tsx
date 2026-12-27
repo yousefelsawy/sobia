@@ -30,7 +30,7 @@ export function SettingControl({
 }: SettingControlProps) {
   const blocked = disabled || !setting.editable;
 
-  if (setting.kind === "boolean" && setting.value === null && setting.editable) {
+  if (setting.kind === "boolean" && setting.value === null) {
     return (
       <div className="control-inline">
         <span className="switch-state">Unset</span>
@@ -255,6 +255,7 @@ function DraftNumberControl({
 
   const nudge = (direction: 1 | -1) => {
     if (disabled) return;
+    setInvalid(false);
     const typed = draft.trim() === "" ? Number.NaN : Number(draft);
     const baseline = Number.isFinite(typed) ? typed : (numberOf(setting.value) ?? 0);
     const next = bounded(baseline + step * direction);

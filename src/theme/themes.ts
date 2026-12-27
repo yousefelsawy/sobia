@@ -46,8 +46,8 @@ export interface ThemeState {
 export interface ContrastCheck {
   id: string;
   label: string;
-  foreground: keyof ThemeColors;
-  background: keyof ThemeColors;
+  foreground: string;
+  background: string;
   minimum: number;
   ratio: number;
   passes: boolean;
@@ -220,28 +220,34 @@ export function deriveThemeColors(input: CustomThemeInput): ThemeColors {
     accentStrong: mix(accent, text, 0.18),
     accentInk: readableInk(accent),
     accentSoft: mix(surface, accent, 0.22),
-    success: ensureReadable(base.colors.success, semanticBackgrounds),
-    warning: ensureReadable(base.colors.warning, semanticBackgrounds),
-    danger: ensureReadable(base.colors.danger, semanticBackgrounds),
+    success: ensureReadable(base.colors.success, semanticBackgrounds, 0.09),
+    warning: ensureReadable(base.colors.warning, semanticBackgrounds, 0.08),
+    danger: ensureReadable(base.colors.danger, semanticBackgrounds, 0.1),
     focus: mix(text, accent, 0.4),
   };
 }
 
-function ensureReadable(color: string, backgrounds: string[], minimum = 4.5): string {
-  if (backgrounds.every((background) => contrastRatio(color, background) >= minimum)) {
-    return color;
-  }
+function ensureReadable(
+  color: string,
+  backgrounds: string[],
+  tintWeight: number,
+  minimum = 4.5,
+): string {
+  const surface = backgrounds[1]!;
   const towards =
-    contrastRatio("#ffffff", backgrounds[0]!) >= contrastRatio("#000000", backgrounds[0]!)
-      ? "#ffffff"
-      : "#000000";
-  for (let step = 1; step <= 20; step += 1) {
-    const candidate = mix(color, towards, step * 0.05);
-    if (backgrounds.every((background) => contrastRatio(candidate, background) >= minimum)) {
+    contrastRatio("#ffffff", surface) >= contrastRatio("#000000", surface) ? "#ffffff" : "#000000";
+  let candidate = color;
+  for (let step = 0; step <= 20; step += 1) {
+    const tinted = mix(surface, candidate, tintWeight);
+    if (
+      backgrounds.every((background) => contrastRatio(candidate, background) >= minimum) &&
+      contrastRatio(candidate, tinted) >= minimum
+    ) {
       return candidate;
     }
+    candidate = mix(color, towards, (step + 1) * 0.05);
   }
-  return towards;
+  return candidate;
 }
 
 export function buildCustomTheme(input: CustomThemeInput): ThemeDefinition {
@@ -364,8 +370,43 @@ export function evaluateThemeContrast(colors: ThemeColors): ContrastCheck[] {
       minimum: 4.5,
     },
   ];
-  return checks.map((check) => {
-    const ratio = contrastRatio(colors[check.foreground], colors[check.background]);
-    return { ...check, ratio, passes: ratio >= check.minimum };
-  });
+  const tinted = [
+    {
+      id: "success-tint",
+      label: "Success text on the status tint",
+      foreground: colors.success,
+      background: mix(colors.surface, colors.success, 0.09),
+    },
+    {
+      id: "warning-tint",
+      label: "Warning text on the notice tint",
+      foreground: colors.warning,
+      background: mix(colors.surface, colors.warning, 0.08),
+    },
+    {
+      id: "danger-tint",
+      label: "Danger text on a danger tint",
+      foreground: colors.danger,
+      background: mix(colors.surface, colors.danger, 0.1),
+    },
+  ].map(({ id, label, foreground, background }) => ({
+    id,
+    label,
+    foreground,
+    background,
+    minimum: 4.5,
+  }));
+  return [
+    ...checks.map((check) => {
+      const ratio = contrastRatio(
+        colors[check.foreground as keyof ThemeColors],
+        colors[check.background as keyof ThemeColors],
+      );
+      return { ...check, ratio, passes: ratio >= check.minimum };
+    }),
+    ...tinted.map((check) => {
+      const ratio = contrastRatio(check.foreground, check.background);
+      return { ...check, ratio, passes: ratio >= check.minimum };
+    }),
+  ];
 }
