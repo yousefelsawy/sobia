@@ -1,4 +1,4 @@
-import { LockKeyhole, Play, RefreshCw } from "lucide-react";
+import { LoaderCircle, LockKeyhole, Play, RotateCw } from "lucide-react";
 
 import type { SettingsSnapshot } from "../lib/types";
 
@@ -42,7 +42,7 @@ export function PlayBar({ snapshot, busy, launching, preview, onPlay, onReload }
       <div className="playbar__center">
         <span className="playbar__install">LMB {snapshot.install.version ?? "unknown"}</span>
         <button type="button" className="playbar__reload" onClick={onReload} disabled={busy}>
-          <RefreshCw size={13} aria-hidden="true" />
+          <RotateCw size={14} aria-hidden="true" />
           Reload
         </button>
         {snapshot.locked && <LockKeyhole size={13} aria-hidden="true" />}
@@ -64,7 +64,17 @@ export function PlayBar({ snapshot, busy, launching, preview, onPlay, onReload }
                   : `Launch LMB with ${snapshot.baseline.presetName}`
         }
       >
-        <Play size={18} fill="currentColor" aria-hidden="true" />
+        {starting ? (
+          <LoaderCircle size={19} className="spin play-button__icon" aria-hidden="true" />
+        ) : (
+          <Play
+            size={19}
+            fill="currentColor"
+            strokeWidth={0}
+            className="play-button__icon"
+            aria-hidden="true"
+          />
+        )}
         <span>{starting ? "Starting…" : running ? "Running" : "Play"}</span>
         <span className="play-button__meta">via LMB</span>
       </button>

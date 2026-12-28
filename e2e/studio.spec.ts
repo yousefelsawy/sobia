@@ -29,7 +29,7 @@ test("overview and primary pages render without page-level horizontal overflow",
   const nav = page.getByRole("navigation", { name: "LMB settings" });
   await nav.getByRole("button", { name: "Display & HDR" }).click();
   await expect(page.getByRole("heading", { name: "Display & HDR", level: 1 })).toBeVisible();
-  await expect(page.getByRole("heading", { name: /drag the scene with it/ })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Keep scene paper white steady." })).toBeVisible();
   await page.screenshot({ path: resolve(shots, "display-hdr-1440.png") });
 
   await nav.getByRole("button", { name: "Graphics" }).click();
@@ -59,7 +59,7 @@ test("compact desktop width keeps the page usable", async ({ page }) => {
   const nav = page.getByRole("navigation", { name: "LMB settings" });
   await nav.getByRole("button", { name: "Display & HDR" }).click();
   await expect(page.locator(".insight-panel")).toBeHidden();
-  await expect(page.getByRole("heading", { name: /drag the scene with it/ })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Keep scene paper white steady." })).toBeVisible();
   await page.screenshot({ path: resolve(shots, "display-hdr-1080.png") });
   expect(
     await page.evaluate(
@@ -195,4 +195,79 @@ test("visible zoom controls reflow the browser preview without clipping at suppo
   expect(compactWindow.topbarRight).toBeLessThanOrEqual(400.5);
   expect(compactWindow.actionsRight).toBeLessThanOrEqual(400.5);
   await expect(zoomControl).toBeVisible();
+});
+
+test.describe("motion polish", () => {
+  test.use({ reducedMotion: "no-preference" });
+
+  test("folds sections smoothly and mirrors LMB's Tree Tessellation guardrail", async ({
+    page,
+  }) => {
+    await page.goto("/");
+    await expect(page.getByText("Tune the picture.")).toBeVisible();
+    const nav = page.getByRole("navigation", { name: "LMB settings" });
+    await nav.getByRole("button", { name: "Graphics" }).click();
+    const section = page.locator(".setting-section").filter({ hasText: "Lighting & detail" });
+    const toggle = section.locator(".section-toggle");
+    const reveal = section.locator(".section-body-reveal");
+    await expect(toggle).toHaveAttribute("aria-expanded", "false");
+    expect(await reveal.evaluate((element) => element.getBoundingClientRect().height)).toBeLessThan(
+      1,
+    );
+    expect(
+      await reveal.evaluate((element) => getComputedStyle(element).transitionProperty),
+    ).toContain("grid-template-rows");
+
+    const heightSampler = page.evaluate(async () => {
+      const sections = Array.from(document.querySelectorAll(".setting-section"));
+      const target = sections.find((element) =>
+        element.textContent?.includes("Lighting & detail"),
+      )!;
+      const body = target.querySelector<HTMLElement>(".section-body-reveal")!;
+      const heights: number[] = [];
+      const started = performance.now();
+      while (performance.now() - started < 700) {
+        await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
+        heights.push(body.getBoundingClientRect().height);
+      }
+      return heights;
+    });
+    await page.waitForTimeout(40);
+    await toggle.click();
+    const sampledHeights = await heightSampler;
+    await expect(toggle).toHaveAttribute("aria-expanded", "true");
+    const expanded = sampledHeights.at(-1)!;
+    expect(expanded).toBeGreaterThan(100);
+    expect(sampledHeights.some((height) => height > 1 && height < expanded - 1)).toBe(true);
+
+    const treeRow = section.locator('[data-setting-id="graphics.tree_tessellation"]');
+    const treeSwitch = treeRow.getByRole("switch", { name: "Tree tessellation" });
+    await expect(treeSwitch).toHaveAttribute("aria-checked", "false");
+    expect(
+      await treeRow
+        .locator(".modified-mark")
+        .evaluate((element) => getComputedStyle(element).opacity),
+    ).toBe("0");
+    await treeSwitch.click();
+    await expect(page.getByText("Tree Tessellation is enabled")).toBeVisible();
+    await expect(
+      page.getByText(
+        "Tree Tessellation causes severe GPU overhead on foliage and is disabled by default in v0.7.0.",
+      ),
+    ).toBeVisible();
+    await expect(treeRow.locator(".modified-mark")).toHaveClass(/is-shown/);
+    await expect(treeRow.locator(".modified-mark")).toHaveCSS("opacity", "1");
+    await expect(treeRow.locator(".setting-status-reveal")).toHaveClass(/is-open/);
+    expect(
+      await treeRow
+        .locator(".setting-status-reveal")
+        .evaluate((element) => getComputedStyle(element).transitionProperty),
+    ).toContain("grid-template-rows");
+    await page.screenshot({ path: resolve(shots, "tree-tessellation-warning-1440.png") });
+
+    await page.getByRole("button", { name: "Disable Tree Tessellation" }).click();
+    await expect(page.getByText("Tree Tessellation is enabled")).toHaveCount(0);
+    await expect(treeSwitch).toHaveAttribute("aria-checked", "false");
+    await expect(page.getByRole("status").filter({ hasText: "Tree tessellation" })).toBeVisible();
+  });
 });

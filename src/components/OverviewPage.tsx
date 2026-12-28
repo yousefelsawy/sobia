@@ -117,19 +117,19 @@ export function OverviewPage({ snapshot, busy, onNavigate, onChangeFolder }: Ove
             <span className="summary-card__icon">
               <Sparkles size={17} aria-hidden="true" />
             </span>
-            <span className="summary-card__label">HDR SPLIT</span>
+            <span className="summary-card__label">HDR SCENE</span>
             <span className={`status-pill${hdr.overridesActive ? " is-good" : ""}`}>
               {hdr.overridesActive ? "Pinned" : "Fallback"}
             </span>
           </div>
           <div className="hdr-glance" aria-label="HDR luminance summary">
             <div>
-              <strong>{hdr.hudPaperWhite}</strong>
-              <span>HUD · nits</span>
-            </div>
-            <div>
               <strong>{hdr.scenePaperWhite}</strong>
               <span>Scene · nits</span>
+            </div>
+            <div>
+              <strong>{hdr.peakNits > 0 ? hdr.peakNits : "Auto"}</strong>
+              <span>Peak · nits</span>
             </div>
             <div>
               <strong>{hdr.blackFloor.toFixed(3)}</strong>
@@ -137,7 +137,7 @@ export function OverviewPage({ snapshot, busy, onNavigate, onChangeFolder }: Ove
             </div>
           </div>
           <p className="summary-card__note">
-            HUD brightness stays independent from the scene and near-black cleanup.
+            Scene paper white and near-black cleanup stay independent of HUD brightness.
           </p>
           <button type="button" className="summary-link" onClick={() => onNavigate("display")}>
             Open HDR controls

@@ -91,7 +91,7 @@ describe("official LMB launch flow", () => {
 
     const nav = screen.getByRole("navigation", { name: "LMB settings" });
     await user.click(within(nav).getByRole("button", { name: "Display & HDR" }));
-    expect(screen.getByRole("spinbutton", { name: "HUD paper white" })).toBeDisabled();
+    expect(screen.getByRole("spinbutton", { name: "Scene paper white" })).toBeDisabled();
 
     await waitFor(() => expect(harness.launchStatus).toHaveBeenCalled(), { timeout: 2500 });
     expect(await screen.findByText("LMB is running")).toBeVisible();
@@ -110,7 +110,7 @@ describe("official LMB launch flow", () => {
 
     expect(await screen.findByText("Ready to launch")).toBeVisible();
     expect(screen.getByRole("button", { name: "Play via LMB" })).toBeEnabled();
-    expect(screen.getByRole("spinbutton", { name: "HUD paper white" })).toBeEnabled();
+    expect(screen.getByRole("spinbutton", { name: "Scene paper white" })).toBeEnabled();
     expect(harness.loadSettings.mock.calls.length).toBeGreaterThan(loadsWhileStarting);
     expect(await screen.findByText("LMB closed. Settings reloaded from disk.")).toBeVisible();
   });
@@ -216,7 +216,7 @@ describe("official LMB launch flow", () => {
     expect(await screen.findByRole("button", { name: "Running via LMB" })).toBeDisabled();
     const nav = screen.getByRole("navigation", { name: "LMB settings" });
     await user.click(within(nav).getByRole("button", { name: "Display & HDR" }));
-    expect(screen.getByRole("spinbutton", { name: "HUD paper white" })).toBeDisabled();
+    expect(screen.getByRole("spinbutton", { name: "Scene paper white" })).toBeDisabled();
     expect(harness.startLaunch).not.toHaveBeenCalled();
 
     harness.setLaunchState({ phase: "exited", exitCode: 0, error: null, root: ROOT });
@@ -259,7 +259,7 @@ describe("official LMB launch flow", () => {
     ).toBeVisible();
     const nav = screen.getByRole("navigation", { name: "LMB settings" });
     await user.click(within(nav).getByRole("button", { name: "Display & HDR" }));
-    expect(await screen.findByRole("spinbutton", { name: "HUD paper white" })).toBeDisabled();
+    expect(await screen.findByRole("spinbutton", { name: "Scene paper white" })).toBeDisabled();
     expect(await screen.findByRole("button", { name: "Running via LMB" })).toBeDisabled();
     expect(screen.queryByRole("alert", { name: "Launch problem" })).not.toBeInTheDocument();
   });

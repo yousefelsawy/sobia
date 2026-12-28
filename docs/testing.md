@@ -66,7 +66,7 @@ and it does not launch LMB or the game.
 
 ### Frontend
 
-`npm test` currently runs **46 Vitest tests** in six files:
+`npm test` currently runs **49 Vitest tests** in six files:
 
 - 13 color/contrast/WCAG unit tests (including semantic status colors on
   custom raw and tinted surfaces) and 3 theme-storage tests;
@@ -74,7 +74,7 @@ and it does not launch LMB or the game.
   stale-revision rejection, startup-override reset, and preview-only profile
   methods refusing to fake a verified change);
 - 2 setting-control tests for editable and read-only unset raw booleans;
-- 14 React integration tests: overview, editing HUD without touching scene or
+- 17 React integration tests: overview, editing scene paper white without showing a HUD brightness control,
   floor, focus staying in a numeric control after Enter, Escape cancelling an
   invalid draft, Changed revert with confirmation, `Ctrl+K` search focusing the
   chosen setting, search and confirmation focus traps with opener restoration,
@@ -87,7 +87,10 @@ and it does not launch LMB or the game.
   confirmation and focus restoration; honest browser-preview read-only
   profiles; 115% default zoom with Ctrl+wheel,
   Ctrl+- and reset controls and persistent 115% storage; and Essentials-first
-  sections with a remembered Show all choice.
+  sections with a remembered Show all choice. Motion/guardrail additions check
+  the crisp zero-stroke filled Play icon, the inline Tree Tessellation warning
+  copied from upstream LMB plus its one-click disable path, and real-timer
+  auto-dismissal of an Undo-bearing saved toast.
 - 9 launch-flow React tests with a mocked native bridge: launching with the
   chosen root, disabling edits and reloading after exit, showing a failed
   launch and reading a log only on request, recovering when the start call
@@ -100,13 +103,16 @@ and it does not launch LMB or the game.
   recovery and during boot: both remain locked and retry instead of releasing
   editing on an unproven failure.
 
-`npm run test:e2e` runs **4 Playwright checks** against the Vite harness using
+`npm run test:e2e` runs **5 Playwright checks** against the Vite harness using
 the installed Microsoft Edge. They cover Overview, Display & HDR, Graphics,
 Changed, Appearance, and Profiles at 1440×900; usable compact layout at
 1080×760 with compact layout, topbar/footer/Play bounds and no horizontal page
 overflow; preview-only Profiles and the rounded search field; and visible zoom
 controls at 115–175% with effective-width bands, no outer scroll on desktop
-breakpoints, wrapped mobile navigation and persistent reset. Screenshots are
+breakpoints, wrapped mobile navigation and persistent reset. A non-reduced
+motion check samples the accordion's in-progress height across frames, checks
+the animated changed badge and baseline line, and exercises the Tree
+Tessellation guardrail through its disable action. Screenshots are
 saved under ignored
 `artifacts/screenshots/`. Reviewed copies used by the README live in
 `docs/screenshots/`.

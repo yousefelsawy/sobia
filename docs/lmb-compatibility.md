@@ -67,6 +67,16 @@ registry and round-trip tested. Stored values outside this option list are
 still read, preserved, and shown generically in the Changed view rather than
 being guessed or silently rewritten.
 
+### Tree Tessellation guardrail
+
+LMB 0.9.1's launcher warns when Tree Tessellation is enabled: it causes severe
+GPU overhead on foliage and has been disabled by default since v0.7.0. Sobia
+shows the same warning inline whenever `graphics.tree_tessellation` is true,
+automatically opens that section in Essentials mode, and provides LMB's
+**Disable Tree Tessellation** action. The action writes the ordinary boolean
+change through the shared lock, backup and verification path, so the timed
+Undo and Changed review remain available.
+
 ## Version fallback
 
 If a newer LMB changes its manifest, settings metadata, or semantics, Sobia
@@ -136,30 +146,31 @@ files atomically. The synthetic browser preview displays Profiles read-only
 and never fakes a verified mutation. Sobia does not keep a separate named
 profile library on disk yet.
 
-## HDR: the important split
+## HDR controls and boundaries
 
 LMB's normal `HDR Paper White` setting couples the scene and HUD when changed
-live. For supported versions, Sobia exposes the distinct startup controls
-instead:
+live. Sobia exposes scene paper-white, black-floor and peak-brightness
+controls, but **no longer offers a HUD-brightness override**. User hardware
+testing showed that writing `LARP_HDR_PAPER_WHITE` to lower the HUD target did
+not reliably lower the measured HUD luminance, so Sobia removed that control
+from its editor. An older stored override is left untouched in `lmb.toml`
+until the user explicitly clears it from the HDR studio; Sobia no longer
+writes this key for normal edits.
 
 | Intent | Mapping | Notes |
 |---|---|---|
-| HUD paper white | `[overrides] LARP_HDR_PAPER_WHITE` | HUD-only at startup; starting profile 120 nits. Without overrides LMB falls back to 150, or to `display.hdr_paper_white` when that coupled key is present |
 | Scene paper white | `[overrides] LARP_HDR_GAME_NITS` | Scene output target; starting profile 203 nits. The same coupled key applies when no split exists; otherwise LMB's fallback is 203 |
 | Black floor | `[overrides] LARP_HDR_FLARE`, falling back to `[graphics.game] hdr_black_floor` | 0–1 cleanup amount, not a full-range brightness or nits control |
 | HDR peak brightness | `[display] hdr_peak_nits`, emitted as `LARP_HDR_PEAK_NITS` when nonzero | Highlight target up to 10,000 nits; 0 lets LMB use the display's report. Sobia shows this in the HDR studio and captures the primary display's Windows report only while Windows HDR is active |
 
 LMB's startup resolution gives explicit environment overrides precedence over
 the normal display setting. The normal live Paper White control in F10 can
-still move both values during that session. Sobia keeps the explicit startup
-split and warns the user; the next launch reapplies the chosen startup values.
-Override variable names are case-insensitive in LMB. Sobia reads mixed-case
-forms and collapses managed overrides to one canonical uppercase spelling on
-write or reset.
-
-The UI must not call the coupled Paper White value "HUD brightness". It must
-not change scene paper white or the black floor when only HUD brightness is
-edited. Values are validated against the supported contract before writing.
+still move both values during that session. Sobia validates retained scene and
+floor overrides against the supported contract before writing. Legacy
+`LARP_HDR_PAPER_WHITE` is recognized only for warning/cleanup, not presented as
+a working brightness control. Third-party HDR layers such as NVIDIA RTX HDR
+can overlap the game's HDR output; that interaction is outside Sobia's config
+editor and must be diagnosed in the display/driver layer.
 
 A startup log check can report which values LMB recorded. It is evidence of
 config propagation, not a measurement of photons emitted by the monitor.

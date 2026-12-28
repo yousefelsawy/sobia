@@ -98,6 +98,59 @@ export interface SettingsSnapshot {
   notices: NoticeView[];
 }
 
+/**
+ * Sobia no longer writes HUD paper-white overrides. Keep legacy bytes safe in
+ * lmb.toml, but remove that retired control from the editor and report only
+ * scene paper-white, black floor and peak targets in the HDR studio.
+ */
+export function withoutHudBrightnessControl(source: SettingsSnapshot): SettingsSnapshot {
+  let removed = 0;
+  const pages = source.pages.map((page) => ({
+    ...page,
+    sections: page.sections.map((section) => ({
+      ...section,
+      settings: section.settings.filter((setting) => {
+        if (setting.id !== "hdr.hud-paper-white") return true;
+        removed += 1;
+        return false;
+      }),
+    })),
+  }));
+  const hdr = source.hdr;
+  const overridesActive = hdr.sceneOverridden || hdr.blackFloorOverridden;
+  const notes: string[] = [];
+  if (!hdr.enabled) {
+    notes.push("HDR output is currently off. These controls matter after you enable HDR.");
+  }
+  if (overridesActive) {
+    const active: string[] = [];
+    if (hdr.sceneOverridden) active.push(`scene ${hdr.scenePaperWhite} nits`);
+    if (hdr.blackFloorOverridden) active.push(`black floor ${hdr.blackFloor.toFixed(3)}`);
+    notes.push(
+      `Startup overrides are active: ${active.join(", ")}. LMB reads these at the next launch.`,
+    );
+  } else if (hdr.coupledPaperWhite !== null) {
+    notes.push(
+      `No Sobia startup overrides are set. LMB's coupled display.hdr_paper_white value of ${hdr.coupledPaperWhite} nits applies to the HDR output.`,
+    );
+  } else {
+    notes.push(
+      "No Sobia startup overrides are set. LMB uses its own HDR paper-white and black-floor defaults.",
+    );
+  }
+  if (hdr.hudOverridden) {
+    notes.push(
+      "An older Sobia HUD paper-white override is still stored in lmb.toml. Sobia no longer changes HUD brightness and will leave it untouched unless you clear this legacy override below.",
+    );
+  }
+  return {
+    ...source,
+    pages,
+    changedCount: Math.max(0, source.changedCount - removed),
+    hdr: { ...hdr, overridesActive, notes },
+  };
+}
+
 export interface SettingChange {
   path: string[];
   value: JsonValue | null;

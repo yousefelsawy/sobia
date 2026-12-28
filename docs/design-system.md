@@ -93,7 +93,15 @@ primary/secondary text, accent ink, and focus/control contrast all pass.
 ## Motion
 
 - 120–180 ms ease-out for small state transitions; avoid constant motion.
-- No layout-shifting animation when toggling a setting.
+- Accordion bodies stay mounted inside an inert `0fr → 1fr` grid-row transition
+  (about 220–280 ms ease-out) so folding and unfolding reveals content smoothly.
+  Changed badges expand their width and opacity, and the baseline line unfolds
+  in its own row, so a save eases the nearby content down instead of snapping.
+  Sections with a safety warning open by default in Essentials mode.
+- While a write is in flight, controls are functionally disabled but the
+  `.is-writing` shell class keeps their opacity and accent fills intact; only
+  the pointer/cursor indicates work. This avoids a whole-studio flash on every
+  change.
 - Respect `prefers-reduced-motion`. A “reduce motion” preference is also
   offered in Sobia settings.
 - Avoid backdrop blur and expensive full-window effects. They are unnecessary
@@ -112,9 +120,17 @@ primary/secondary text, accent ink, and focus/control contrast all pass.
 - Select menus display the friendly label but commit the stable value.
 - Numeric fields show units and range hints. Draft edits do not write per
   keystroke; commit on blur/Enter or explicit Apply.
-- Saved feedback is subtle and announced with a live role. Field errors explain
-  the accepted range; launch failures stay in an alert card until dismissed and
-  keep the explanatory log behind an explicit **Show log excerpt** action.
+- Saved feedback is subtle and announced with a live role. Non-error toasts,
+  including ones with Undo, dismiss after 6.5 seconds; hovering or focusing the
+  toast pauses that timer so Undo remains reachable. Field errors explain the
+  accepted range; launch failures stay in an alert card until dismissed and keep
+  the explanatory log behind an explicit **Show log excerpt** action.
+- Primary action glyphs use solid fills without outlining strokes so they stay
+  crisp at fractional zoom. Play shows a spinner while starting, and the
+  low-priority Reload icon uses the simpler 14 px RotateCw outline.
+- Tree Tessellation enabled mirrors LMB's warning verbatim, uses a tinted
+  warning-border card inside the setting list, and offers the one-click
+  **Disable Tree Tessellation** action.
 - Reset/revert controls name exactly what will change. Unknown/raw values are
   never silently discarded.
 - Color is never the only carrier of a state.
