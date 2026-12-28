@@ -708,6 +708,14 @@ export default function App({ bridge = defaultBridge }: AppProps) {
         );
         return;
       }
+      if (latest.revision !== current.revision) {
+        setSnapshot(latest);
+        notify(
+          "error",
+          "Settings changed while this confirmation was open. Review the refreshed settings and try again.",
+        );
+        return;
+      }
       const next = await bridge.applyBuiltinProfile({
         root: current.install.root,
         expectedRevision: latest.revision,
@@ -782,6 +790,14 @@ export default function App({ bridge = defaultBridge }: AppProps) {
           latest.locked
             ? "LMB is running. Close it before importing a profile."
             : (latest.readOnlyReason ?? "Settings are read-only right now."),
+        );
+        return;
+      }
+      if (latest.revision !== current.revision) {
+        setSnapshot(latest);
+        notify(
+          "error",
+          "Settings changed while this confirmation was open. Review the refreshed settings and try again.",
         );
         return;
       }

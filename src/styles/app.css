@@ -4432,3 +4432,11 @@ html body {
   flex-direction: column;
   gap: 9px;
 }
+
+/* Desktop layouts scroll inside their columns, never as a second outer page.
+   Mobile bands keep normal document scrolling for wrapped toolbars/content. */
+@media (min-width: 901px) {
+  html:not([data-ui-band="mobile"]):not([data-ui-band="tiny"]) {
+    overflow: hidden;
+  }
+}
