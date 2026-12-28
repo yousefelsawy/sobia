@@ -28,6 +28,16 @@ files are recorded in
 [`third_party/lmb/UPSTREAM.md`](third_party/lmb/UPSTREAM.md). No LMB runtime
 binaries are bundled.
 
+The optional DLC compatibility fix is **not bundled or redistributed** by
+Sobia. At the user's explicit request Sobia downloads the public
+`larp_runtime.zip` release asset from
+[nevardasilva/lmb-truekeys-bridge](https://github.com/nevardasilva/lmb-truekeys-bridge),
+licenses that upstream project under **GPL-3.0-or-later**, verifies the pinned
+SHA-256 and extracts `larp_runtime.dll` into the user's Sobia application-data
+folder. Sobia's integration manages only the `LARP_RUNTIME_DLL` override and
+does not include the TrueKeys bridge. Upstream authors retain copyright; the
+downloaded DLL is unsigned third-party software.
+
 Sobia uses [Tauri](https://tauri.app/) and its official dialog/API packages
 (MIT or Apache-2.0), React and React DOM (MIT), Vite (MIT), TypeScript
 (Apache-2.0), Vitest (MIT), Playwright (Apache-2.0), Lucide icons (ISC),

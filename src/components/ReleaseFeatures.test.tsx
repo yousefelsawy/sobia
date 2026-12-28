@@ -7,6 +7,8 @@ import type { Bridge } from "../lib/bridge";
 import type { RtxHdrView, StagedUpdate, UpdateCandidate, UpdateStatus } from "../lib/types";
 import { RtxHdrCard } from "./RtxHdrCard";
 import { UpdateDialog } from "./UpdateDialog";
+import { DlcFixCard } from "./DlcFixCard";
+import type { DlcFixStatus } from "../lib/types";
 
 function mockBridge(overrides: Partial<Bridge>): Bridge {
   return { ...createDemoBridge(), ...overrides };
@@ -133,5 +135,92 @@ describe("release-polish controls", () => {
     await user.click(screen.getByRole("button", { name: "Run installer" }));
     await waitFor(() => expect(installUpdate).toHaveBeenCalledWith(candidate));
     expect(await screen.findByText("The Sobia installer was started.")).toBeVisible();
+  });
+});
+
+describe("community DLC fix option", () => {
+  const baseStatus: DlcFixStatus = {
+    sourceRepository: "nevardasilva/lmb-truekeys-bridge",
+    releaseTag: "v1.0.0",
+    releaseUrl: "https://github.com/nevardasilva/lmb-truekeys-bridge/releases/tag/v1.0.0",
+    assetName: "larp_runtime.zip",
+    assetSha256: "96888a447233a9974b9b2c278960a0744958547ccf8b9debf934beab5a83d903",
+    license: "GPL-3.0-or-later",
+    managedDllPath: "C:/Users/Test/AppData/Local/Sobia/dlc-fix/v1.0.0/larp_runtime.dll",
+    dllReady: false,
+    overridePath: null,
+    active: false,
+    foreignOverride: false,
+  };
+
+  it("names the upstream repo, license and unsigned DLL before downloading only the DLC fix", async () => {
+    const user = userEvent.setup();
+    let current = { ...baseStatus };
+    const dlcFixDownloadAndEnable = vi.fn(async () => {
+      current = {
+        ...current,
+        dllReady: true,
+        active: true,
+        overridePath: current.managedDllPath,
+      };
+      return { snapshot: {} as never, status: current };
+    });
+    const onApplied = vi.fn();
+    const bridge = mockBridge({ dlcFixStatus: async () => current, dlcFixDownloadAndEnable });
+    render(
+      <DlcFixCard
+        bridge={bridge}
+        root={"C:\\Games\\LMB"}
+        expectedRevision="rev-1"
+        disabled={false}
+        onApplied={onApplied}
+      />,
+    );
+    expect(await screen.findByText("Not installed")).toBeVisible();
+    expect(
+      screen.getByText(/Downloaded from the community repository, never bundled/),
+    ).toBeVisible();
+    expect(screen.getByText("nevardasilva/lmb-truekeys-bridge")).toBeVisible();
+    expect(screen.getByText(/unsigned third-party/)).toBeVisible();
+    expect(screen.getByText(/TrueKeys bridge is not installed or changed/)).toBeVisible();
+
+    await user.click(screen.getByRole("button", { name: /Download DLC fix/ }));
+    expect(screen.getByRole("group", { name: "Confirm DLC fix download" })).toHaveTextContent(
+      /github.com\/nevardasilva\/lmb-truekeys-bridge/,
+    );
+    expect(screen.getByRole("group", { name: "Confirm DLC fix download" })).toHaveTextContent(
+      /unsigned GPL-3\.0-or-later/,
+    );
+    expect(dlcFixDownloadAndEnable).not.toHaveBeenCalled();
+    await user.click(screen.getByRole("button", { name: "Download and enable" }));
+    await waitFor(() =>
+      expect(dlcFixDownloadAndEnable).toHaveBeenCalledWith("C:\\Games\\LMB", "rev-1"),
+    );
+    expect(await screen.findByText("Active")).toBeVisible();
+    expect(onApplied).toHaveBeenCalledWith(expect.anything(), "DLC fix downloaded and enabled");
+    expect(screen.getByRole("button", { name: /Disable DLC fix/ })).toBeVisible();
+  });
+
+  it("never overwrites another tool's LARP_RUNTIME_DLL override", async () => {
+    const bridge = mockBridge({
+      dlcFixStatus: async () => ({
+        ...baseStatus,
+        overridePath: "C:/Other-Loader/runtime.dll",
+        foreignOverride: true,
+      }),
+    });
+    render(
+      <DlcFixCard
+        bridge={bridge}
+        root={"C:\\Games\\LMB"}
+        expectedRevision="rev-1"
+        disabled={false}
+        onApplied={() => undefined}
+      />,
+    );
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "Sobia will not overwrite or remove another tool's runtime override.",
+    );
+    expect(screen.queryByRole("button", { name: /DLC fix/ })).not.toBeInTheDocument();
   });
 });

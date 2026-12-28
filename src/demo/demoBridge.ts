@@ -249,6 +249,27 @@ export function createDemoBridge(): Bridge {
     async installUpdate() {
       failure("previewOnly", "Updates are only installed by the Sobia desktop app.");
     },
+    async dlcFixStatus() {
+      return {
+        sourceRepository: "nevardasilva/lmb-truekeys-bridge",
+        releaseTag: "v1.0.0",
+        releaseUrl: "https://github.com/nevardasilva/lmb-truekeys-bridge/releases/tag/v1.0.0",
+        assetName: "larp_runtime.zip",
+        assetSha256: "96888a447233a9974b9b2c278960a0744958547ccf8b9debf934beab5a83d903",
+        license: "GPL-3.0-or-later",
+        managedDllPath: "C:\\Users\\Demo\\AppData\\Local\\Sobia\\dlc-fix\\v1.0.0\\larp_runtime.dll",
+        dllReady: false,
+        overridePath: null,
+        active: false,
+        foreignOverride: false,
+      };
+    },
+    async dlcFixDownloadAndEnable() {
+      failure("previewOnly", "The DLC fix is downloaded only by the Sobia desktop app.");
+    },
+    async dlcFixDisable() {
+      failure("previewOnly", "The DLC fix override is changed only by the Sobia desktop app.");
+    },
   };
 }
 

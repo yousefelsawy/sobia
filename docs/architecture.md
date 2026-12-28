@@ -76,7 +76,8 @@ The commands currently exposed are `app_info`, `load_settings`,
 `apply_imported_profile`, `pick_profile_file`, `save_profile_export`,
 `rtx_hdr_status`, `rtx_hdr_disable`, `rtx_hdr_restore`,
 `rtx_hdr_disable_elevated`, `rtx_hdr_restore_elevated`, `check_for_update`,
-`download_update`, and `install_update`. The RTX commands derive the one
+`download_update`, `install_update`, `dlc_fix_status`,
+`dlc_fix_download_and_enable`, and `dlc_fix_disable`. The RTX commands derive the one
 supported `larp.exe` path from the validated install root; update commands
 accept only a signed `UpdateCandidate` and compute staging locations in Rust.
 Folder selection and profile file selection use the dialog plugin directly.
@@ -265,6 +266,24 @@ remains authoritative: a newer Sobia presented with an older or unknown LMB
 version keeps that installation read-only. The private offline signing key is
 kept outside tracked files.
 
+## Optional community DLC fix
+
+LMB 0.9.x can hide previously owned Ultimate Edition Upgrade and Vice City Pack
+content by launching with `LARP_OWNED=none`. The repository
+`nevardasilva/lmb-truekeys-bridge` publishes a community `larp_runtime.dll` and
+documents pointing LMB at it through `[overrides] LARP_RUNTIME_DLL`. Sobia
+integrates only that DLC fix, not the repository's TrueKeys bridge.
+
+`dlc_fix.rs` downloads the pinned `larp_runtime.zip` from the upstream GitHub
+release after explicit confirmation, checks the pinned archive SHA-256, parses
+the ZIP in Rust, and extracts only `larp_runtime.dll` after CRC, size and
+pinned DLL SHA-256 checks. The binary is stored in Sobia's app-data folder and
+is never bundled with Sobia or executed during install. `apply_runtime_dll_override`
+in the adapter is a dedicated transaction for that one override key: absolute
+DLL path validation, canonical uppercase key, lossless TOML preservation,
+start-lock, backup, expected revision, atomic replacement and read-back. A
+foreign `LARP_RUNTIME_DLL` value is reported and never overwritten or removed.
+
 ## Data ownership
 
 | Data | Owner | Location |
@@ -273,6 +292,7 @@ kept outside tracked files.
 | Launch logs | LMB | `<LMB root>/logs` and root logs |
 | Recovery copies | Sobia | Sobia application data directory (outside the LMB install) |
 | RTX HDR backup/staged installer | Sobia | Sobia local application data directory |
+| Optional DLC-fix DLL | Upstream authors; local copy in Sobia app data | Sobia local application data directory |
 | Themes/motion preference/recent root | Sobia | WebView local preference storage |
 | Source, docs, tests | Sobia | This repository |
 | Session notes and local paths | maintainer only | ignored `docs/local/` |

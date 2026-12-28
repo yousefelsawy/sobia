@@ -56,6 +56,10 @@ function createHarness() {
     checkForUpdate: () => demo.checkForUpdate(),
     downloadUpdate: (candidate) => demo.downloadUpdate(candidate),
     installUpdate: (candidate) => demo.installUpdate(candidate),
+    dlcFixStatus: (root) => demo.dlcFixStatus(root),
+    dlcFixDownloadAndEnable: (root, expectedRevision) =>
+      demo.dlcFixDownloadAndEnable(root, expectedRevision),
+    dlcFixDisable: (root, expectedRevision) => demo.dlcFixDisable(root, expectedRevision),
     detectHdrDisplay: async () => ({
       peakNits: 1532,
       maxFullFrameNits: 1532,

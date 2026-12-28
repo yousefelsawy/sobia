@@ -5,8 +5,9 @@ use std::path::PathBuf;
 use serde_json::{Value, json};
 use sobia_lmb::{
     SUPPORTED_LMB_VERSION, SettingChange, SettingKind, SettingView, SettingsSnapshot, SobiaError,
-    apply_builtin_profile, apply_changes, apply_imported_profile, export_profile, inspect_install,
-    load_snapshot, preview_imported_profile, reset_hdr_overrides,
+    apply_builtin_profile, apply_changes, apply_imported_profile, apply_runtime_dll_override,
+    export_profile, inspect_install, load_snapshot, preview_imported_profile, reset_hdr_overrides,
+    runtime_dll_override,
 };
 use tempfile::TempDir;
 
@@ -64,6 +65,73 @@ fn hdr_change(field: &str, value: Value) -> SettingChange {
         other => panic!("unknown HDR field {other}"),
     };
     change(&["overrides", key], value)
+}
+
+#[test]
+fn runtime_dll_override_is_absolute_lossless_and_removable_only_through_its_transaction() {
+    let directory = fixture(
+        "# keep this comment\n[meta]\nprofile = \"custom\"\n\n[overrides]\nLARP_HDR_PAPER_WHITE = \"120\"\n\n[raw_block]\nmirror_quality = \"high\"\n",
+        SUPPORTED_LMB_VERSION,
+    );
+    let snapshot = load_snapshot(directory.path()).unwrap();
+    assert_eq!(runtime_dll_override(directory.path()), None);
+
+    for invalid in [
+        "relative/larp_runtime.dll",
+        "C:\\LMB-DLC\\not-a-dll.txt",
+        "C:/bad\nnewline.dll",
+        "",
+    ] {
+        let error = apply_runtime_dll_override(
+            directory.path(),
+            &snapshot.revision,
+            Some(invalid),
+            &backups(&directory),
+        )
+        .unwrap_err();
+        assert!(matches!(error, SobiaError::InvalidValue { .. }));
+    }
+
+    let updated = apply_runtime_dll_override(
+        directory.path(),
+        &snapshot.revision,
+        Some(" C:\\LMB-DLC\\larp_runtime.dll "),
+        &backups(&directory),
+    )
+    .unwrap();
+    assert_eq!(
+        runtime_dll_override(directory.path()).as_deref(),
+        Some("C:/LMB-DLC/larp_runtime.dll")
+    );
+    assert_ne!(updated.revision, snapshot.revision);
+    let text = fs::read_to_string(directory.path().join("lmb.toml")).unwrap();
+    assert!(text.starts_with("# keep this comment\n"));
+    assert!(text.contains("LARP_HDR_PAPER_WHITE = \"120\""));
+    assert!(text.contains("mirror_quality = \"high\""));
+    assert!(text.contains("LARP_RUNTIME_DLL = \"C:/LMB-DLC/larp_runtime.dll\""));
+
+    let stale = apply_runtime_dll_override(
+        directory.path(),
+        &snapshot.revision,
+        None,
+        &backups(&directory),
+    );
+    assert!(matches!(stale, Err(SobiaError::StaleRevision { .. })));
+    let removed = apply_runtime_dll_override(
+        directory.path(),
+        &updated.revision,
+        None,
+        &backups(&directory),
+    )
+    .unwrap();
+    assert_eq!(runtime_dll_override(directory.path()), None);
+    assert!(
+        !fs::read_to_string(directory.path().join("lmb.toml"))
+            .unwrap()
+            .contains("LARP_RUNTIME_DLL")
+    );
+    assert_ne!(removed.revision, updated.revision);
+    assert!(fs::read_dir(backups(&directory)).unwrap().next().is_some());
 }
 
 fn setting<'a>(snapshot: &'a SettingsSnapshot, id: &str) -> &'a SettingView {
