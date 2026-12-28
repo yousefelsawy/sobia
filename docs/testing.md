@@ -18,9 +18,9 @@ by risk, and completion notes say what actually ran.
 
 ### Rust: pure adapter and Tauri boundary
 
-`cargo test --workspace` currently runs **84 tests**:
+`cargo test --workspace` currently runs **91 tests**:
 
-- **29 adapter tests** in `sobia-lmb` (23 integration, 6 core unit tests):
+- **30 adapter tests** in `sobia-lmb` (24 integration, 6 core unit tests):
   install detection and contract gate;
   baseline and HDR summary; preserving comments, unknown keys, ordering, BOM
   and CRLF; backup creation; stale revision, bad input, duplicate and unknown
@@ -57,6 +57,10 @@ by risk, and completion notes say what actually ran.
 - **31 RTX HDR module tests** and **12 signed-updater tests** (see the summary
   after the frontend list below). Both modules are synthetic and perform no
   live NVIDIA write, elevated launch, real download, or installer run.
+- **6 DLC-fix integration tests**: ZIP extraction for stored/deflated entries,
+  CRC/truncation/duplicate rejection, pinned upstream metadata, and managed
+  path comparison. The pinned real archive was separately verified against
+  the ignored `SOBIA_DLC_TEST_ARCHIVE` fixture test without executing the DLL.
 
 One launch test compiles a tiny stub launcher with the local Rust compiler into
 a temporary synthetic LMB 0.9.1 folder, then runs the **real production spawn
@@ -69,7 +73,7 @@ and it does not launch LMB or the game.
 
 ### Frontend
 
-`npm test` currently runs **55 Vitest tests** in seven files:
+`npm test` currently runs **57 Vitest tests** in seven files:
 
 - 14 color/contrast/WCAG unit tests (including semantic status colors on
   custom raw and tinted surfaces) and 3 theme-storage tests;
@@ -107,17 +111,19 @@ and it does not launch LMB or the game.
   Two regression tests cover a failed status lookup during in-progress
   recovery and during boot: both remain locked and retry instead of releasing
   editing on an unproven failure.
-- 4 release-feature component tests: administrator-rights confirmation and
+- 6 release-feature component tests: administrator-rights confirmation and
   elevated RTX HDR disable, refusal not reported as success, honest unavailable
   update feed with LMB version visible, and download/verify followed by a
-  separate explicit installer confirmation.
+  separate explicit installer confirmation; upstream DLC-fix disclosure and
+  confirmation, and refusal to overwrite a foreign `LARP_RUNTIME_DLL`.
 
-Rust has **84 workspace tests**: 29 adapter tests (23 integration + 6 unit) and
-55 Tauri-side tests. The Tauri total includes 31 synthetic RTX HDR tests
+Rust has **91 workspace tests**: 30 adapter tests (24 integration + 6 unit) and
+61 Tauri-side tests. The Tauri total includes 31 synthetic RTX HDR tests
 (struct layouts, DWORD ownership, backup round trips, corruption, inherited
 values, profile mismatch, elevation and script quoting) and 12 updater tests
 (signed manifest canonical bytes, Ed25519 verification, path/asset validation,
-version ordering, loopback downloads, hashes and staging). These suites never
+version ordering, loopback downloads, hashes and staging), plus 6 DLC-fix
+archive/path tests. These suites never
 write a live NVIDIA profile, modify LMB, or run an installer. Read-only NVAPI
 probe results on the current machine are recorded separately as hardware
 verification evidence; they are not a substitute for synthetic unit tests.

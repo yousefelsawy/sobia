@@ -20,6 +20,7 @@ import { useAppZoom } from "./lib/useAppZoom";
 import { settingByPath, withoutHudBrightnessControl } from "./lib/types";
 import type {
   HdrDisplayInfo,
+  DlcFixOutcome,
   JsonValue,
   LaunchLogExcerpt,
   LaunchStatus,
@@ -702,6 +703,11 @@ export default function App({ bridge = defaultBridge }: AppProps) {
     );
   };
 
+  const handleDlcFixApplied = (outcome: DlcFixOutcome, message: string) => {
+    setSnapshot(outcome.snapshot);
+    notify("success", message);
+  };
+
   const applyBuiltinProfileById = async (profileId: string) => {
     if (!snapshot || busy || launching || profileWorking) return;
     const current = snapshot;
@@ -1001,6 +1007,7 @@ export default function App({ bridge = defaultBridge }: AppProps) {
               onRevertSettings={requestRevert}
               onResetHdrOverrides={requestResetHdrOverrides}
               onClearLegacyHudOverride={clearLegacyHudOverride}
+              onDlcFixApplied={handleDlcFixApplied}
               onRefreshPeak={() => void detectPeak(true)}
             />
           )}

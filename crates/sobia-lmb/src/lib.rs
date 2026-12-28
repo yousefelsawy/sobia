@@ -21,6 +21,6 @@ pub use model::{
 };
 pub use store::{
     LOCK_FILE, MAX_CONFIG_BYTES, MAX_PROFILE_BYTES, apply_builtin_profile, apply_changes,
-    apply_imported_profile, describe_baseline, export_profile, load_snapshot,
-    preview_imported_profile, reset_hdr_overrides,
+    apply_imported_profile, apply_runtime_dll_override, describe_baseline, export_profile,
+    load_snapshot, preview_imported_profile, reset_hdr_overrides, runtime_dll_override,
 };

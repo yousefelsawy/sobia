@@ -219,6 +219,25 @@ export interface RtxHdrView {
   pendingBackup: boolean;
 }
 
+export interface DlcFixStatus {
+  sourceRepository: string;
+  releaseTag: string;
+  releaseUrl: string;
+  assetName: string;
+  assetSha256: string;
+  license: string;
+  managedDllPath: string;
+  dllReady: boolean;
+  overridePath: string | null;
+  active: boolean;
+  foreignOverride: boolean;
+}
+
+export interface DlcFixOutcome {
+  snapshot: SettingsSnapshot;
+  status: DlcFixStatus;
+}
+
 export interface UpdateCandidate {
   version: string;
   tag: string;

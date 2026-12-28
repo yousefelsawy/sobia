@@ -6,6 +6,8 @@ import type {
   AppInfo,
   ApplySettingsRequest,
   BuiltinProfileRequest,
+  DlcFixOutcome,
+  DlcFixStatus,
   HdrDisplayInfo,
   ImportedProfileRequest,
   LaunchLogExcerpt,
@@ -44,6 +46,9 @@ export interface Bridge {
   checkForUpdate(): Promise<UpdateStatus>;
   downloadUpdate(candidate: UpdateCandidate): Promise<StagedUpdate>;
   installUpdate(candidate: UpdateCandidate): Promise<void>;
+  dlcFixStatus(root: string): Promise<DlcFixStatus>;
+  dlcFixDownloadAndEnable(root: string, expectedRevision: string): Promise<DlcFixOutcome>;
+  dlcFixDisable(root: string, expectedRevision: string): Promise<DlcFixOutcome>;
 }
 
 export interface BridgeError {
@@ -106,6 +111,11 @@ const nativeBridge: Bridge = {
   checkForUpdate: () => invoke<UpdateStatus>("check_for_update"),
   downloadUpdate: (candidate) => invoke<StagedUpdate>("download_update", { candidate }),
   installUpdate: (candidate) => invoke<void>("install_update", { candidate }),
+  dlcFixStatus: (root) => invoke<DlcFixStatus>("dlc_fix_status", { root }),
+  dlcFixDownloadAndEnable: (root, expectedRevision) =>
+    invoke<DlcFixOutcome>("dlc_fix_download_and_enable", { root, expectedRevision }),
+  dlcFixDisable: (root, expectedRevision) =>
+    invoke<DlcFixOutcome>("dlc_fix_disable", { root, expectedRevision }),
 };
 
 export function getDefaultBridge(): Bridge {

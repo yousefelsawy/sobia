@@ -16,11 +16,13 @@ use tauri::{AppHandle, Manager, State};
 use tauri_plugin_dialog::DialogExt;
 
 mod display;
+mod dlc_fix;
 mod launch;
 pub mod rtx_hdr;
 mod updater;
 
 use display::HdrDisplayInfo;
+use dlc_fix::DlcFixStatus;
 use launch::{LaunchLogExcerpt, LaunchManager, LaunchStartError, LaunchStatus};
 
 #[derive(Debug, Serialize)]
@@ -418,6 +420,106 @@ fn detect_hdr_display() -> Result<HdrDisplayInfo, CommandError> {
         .map_err(|message| CommandError::new("displayDetectionFailed", message))
 }
 
+impl From<dlc_fix::DlcFixError> for CommandError {
+    fn from(error: dlc_fix::DlcFixError) -> Self {
+        Self::new(error.code, error.message)
+    }
+}
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct DlcFixOutcome {
+    snapshot: SettingsSnapshot,
+    status: DlcFixStatus,
+}
+
+fn dlc_data_directory(app: &AppHandle) -> Result<PathBuf, CommandError> {
+    app.path().app_local_data_dir().map_err(|error| {
+        CommandError::new(
+            "dlcFixDataDirectoryUnavailable",
+            format!("Sobia could not locate its application data folder: {error}"),
+        )
+    })
+}
+
+#[tauri::command]
+#[allow(clippy::needless_pass_by_value)]
+fn dlc_fix_status(app: AppHandle, root: String) -> Result<DlcFixStatus, CommandError> {
+    let data_dir = dlc_data_directory(&app)?;
+    Ok(dlc_fix::status(&data_dir, Path::new(&root)))
+}
+
+#[tauri::command]
+#[allow(clippy::needless_pass_by_value)]
+async fn dlc_fix_download_and_enable(
+    app: AppHandle,
+    manager: State<'_, LaunchManager>,
+    root: String,
+    expected_revision: String,
+) -> Result<DlcFixOutcome, CommandError> {
+    ensure_not_launching(&manager)?;
+    let install = Path::new(&root);
+    let current = load_snapshot(install).map_err(CommandError::from)?;
+    if !current.editable || current.locked {
+        return Err(CommandError::new(
+            "dlcFixNotWritable",
+            "This LMB installation is read-only or currently running. Close LMB and reload before enabling the DLC fix.",
+        ));
+    }
+    let data_dir = dlc_data_directory(&app)?;
+    if let Some(existing) = sobia_lmb::runtime_dll_override(install)
+        && !dlc_fix::override_matches_managed(&data_dir, &existing)
+    {
+        return Err(CommandError::new(
+            "dlcFixForeignOverride",
+            format!(
+                "LARP_RUNTIME_DLL is already set to a different path ({existing}). Sobia will not replace another loader override."
+            ),
+        ));
+    }
+    dlc_fix::download_and_install(&data_dir).await?;
+    let managed_path = dlc_fix::status(&data_dir, install).managed_dll_path;
+    let snapshot = sobia_lmb::apply_runtime_dll_override(
+        install,
+        &expected_revision,
+        Some(&managed_path),
+        &backup_directory(&app)?,
+    )
+    .map_err(CommandError::from)?;
+    let status = dlc_fix::status(&data_dir, install);
+    Ok(DlcFixOutcome { snapshot, status })
+}
+
+#[tauri::command]
+#[allow(clippy::needless_pass_by_value)]
+fn dlc_fix_disable(
+    app: AppHandle,
+    manager: State<'_, LaunchManager>,
+    root: String,
+    expected_revision: String,
+) -> Result<DlcFixOutcome, CommandError> {
+    ensure_not_launching(&manager)?;
+    let install = Path::new(&root);
+    let data_dir = dlc_data_directory(&app)?;
+    if let Some(existing) = sobia_lmb::runtime_dll_override(install)
+        && !dlc_fix::override_matches_managed(&data_dir, &existing)
+    {
+        return Err(CommandError::new(
+            "dlcFixForeignOverride",
+            "LARP_RUNTIME_DLL was set by something else. Sobia left it untouched.",
+        ));
+    }
+    let snapshot = sobia_lmb::apply_runtime_dll_override(
+        install,
+        &expected_revision,
+        None,
+        &backup_directory(&app)?,
+    )
+    .map_err(CommandError::from)?;
+    let status = dlc_fix::status(&data_dir, install);
+    Ok(DlcFixOutcome { snapshot, status })
+}
+
 impl From<updater::UpdateError> for CommandError {
     fn from(error: updater::UpdateError) -> Self {
         Self::new(error.code(), error.to_string())
@@ -767,6 +869,9 @@ pub fn run() {
             launch_status,
             read_launch_log,
             detect_hdr_display,
+            dlc_fix_status,
+            dlc_fix_download_and_enable,
+            dlc_fix_disable,
             rtx_hdr_status,
             rtx_hdr_disable,
             rtx_hdr_restore,

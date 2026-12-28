@@ -208,6 +208,113 @@ pub fn reset_hdr_overrides(
     apply_changes(root, expected_revision, &changes, backup_root)
 }
 
+/// Set or remove the external runtime loader used by the DLC compatibility fix.
+///
+/// This is deliberately a dedicated transaction rather than a generic override
+/// editor: only `[overrides] LARP_RUNTIME_DLL` is accepted, its value must be
+/// an absolute DLL path, and every write keeps the same strict TOML, lock,
+/// backup, atomic-replace and read-back guarantees as ordinary settings.
+pub fn apply_runtime_dll_override(
+    root: &Path,
+    expected_revision: &str,
+    dll_path: Option<&str>,
+    backup_root: &Path,
+) -> Result<SettingsSnapshot, SobiaError> {
+    let install = inspect_install(root);
+    if !install.supported {
+        return Err(SobiaError::ReadOnly {
+            reason: install
+                .read_only_reason
+                .unwrap_or_else(|| "this installation is not supported for editing".into()),
+        });
+    }
+    let key = "LARP_RUNTIME_DLL";
+    let normalized = match dll_path {
+        Some(raw) => {
+            let candidate = raw.trim();
+            if candidate.is_empty()
+                || candidate.len() > 1024
+                || candidate.chars().any(char::is_control)
+                || !Path::new(candidate).is_absolute()
+                || !candidate.to_ascii_lowercase().ends_with(".dll")
+            {
+                return Err(SobiaError::InvalidValue {
+                    setting: format!("overrides.{key}"),
+                    message: "LARP_RUNTIME_DLL must be an absolute path to a .dll file without control characters.".into(),
+                });
+            }
+            // LMB accepts forward slashes; using them also avoids TOML escape
+            // ambiguity for users who inspect the lossless file by hand.
+            Some(candidate.replace('\\', "/"))
+        }
+        None => None,
+    };
+
+    let lock_path = root.join(LOCK_FILE);
+    let lock = acquire_lock(&lock_path)?;
+    let original = read_config(root)?;
+    reject_if_stale(expected_revision, &original)?;
+    let original_text = decode_utf8(&original)?;
+    let (_, issues) = LmbDoc::parse_with_issues(&original_text);
+    if let Some(issue) = issues.first() {
+        return Err(SobiaError::DocumentNotEditable {
+            reason: format!(
+                "LMB's parser reported '{}' on line {}.",
+                issue.message, issue.line
+            ),
+        });
+    }
+    let mut document = EditableDocument::parse(&original_text).map_err(|error| {
+        SobiaError::DocumentNotEditable {
+            reason: format!("strict TOML parsing failed: {error}"),
+        }
+    })?;
+    match normalized {
+        Some(path) => {
+            document
+                .canonicalize_key("overrides", key)
+                .map_err(|error| SobiaError::DocumentNotEditable {
+                    reason: error.to_string(),
+                })?;
+            document
+                .set("overrides", key, &serde_json::Value::String(path))
+                .map_err(|error| SobiaError::DocumentNotEditable {
+                    reason: error.to_string(),
+                })?;
+        }
+        None => {
+            document
+                .remove_key_ignoring_case("overrides", key)
+                .map_err(|error| SobiaError::DocumentNotEditable {
+                    reason: error.to_string(),
+                })?;
+        }
+    }
+    persist_document(
+        root,
+        backup_root,
+        install,
+        &original,
+        &original_text,
+        expected_revision,
+        &document,
+        lock,
+    )
+}
+
+/// Read the external runtime-loader override, if present, without writing.
+#[must_use]
+pub fn runtime_dll_override(root: &Path) -> Option<String> {
+    let bytes = read_config(root).ok()?;
+    let text = decode_utf8(&bytes).ok()?;
+    let document = LmbDoc::parse(&text);
+    document
+        .section("overrides")
+        .filter(|(key, _)| key.trim().eq_ignore_ascii_case("LARP_RUNTIME_DLL"))
+        .filter_map(|(_, value)| value.as_str().map(str::to_owned))
+        .last()
+}
+
 pub const MAX_PROFILE_BYTES: usize = 2 << 20;
 
 fn profile_error(error: &presets::PresetError) -> SobiaError {

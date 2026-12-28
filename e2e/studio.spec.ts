@@ -32,6 +32,14 @@ test("overview and primary pages render without page-level horizontal overflow",
   await expect(page.getByRole("heading", { name: "Keep scene paper white steady." })).toBeVisible();
   await page.screenshot({ path: resolve(shots, "display-hdr-1440.png") });
 
+  await nav.getByRole("button", { name: "Launch", exact: true }).click();
+  await expect(page.getByRole("heading", { name: "DLC fix for LMB 0.9.x" })).toBeVisible();
+  await expect(page.getByText("nevardasilva/lmb-truekeys-bridge", { exact: true })).toBeVisible();
+  await expect(
+    page.getByText(/Downloaded from the community repository, never bundled by Sobia/),
+  ).toBeVisible();
+  await page.screenshot({ path: resolve(shots, "launch-1440.png") });
+
   await nav.getByRole("button", { name: "Graphics" }).click();
   await expect(page.getByRole("heading", { name: "Graphics", level: 1 })).toBeVisible();
   await page.screenshot({ path: resolve(shots, "graphics-1440.png") });

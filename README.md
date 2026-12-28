@@ -105,6 +105,18 @@ runtime, mods, or third-party brand assets.
   says no update is available. Updating Sobia never updates, migrates, or
   rewrites LMB; an older/unknown LMB installation stays on its existing
   read-only compatibility path.
+- **Optional community DLC compatibility fix.** On the Launch page Sobia can
+  download the `larp_runtime.zip` release asset from
+  [nevardasilva/lmb-truekeys-bridge](https://github.com/nevardasilva/lmb-truekeys-bridge),
+  verify its pinned SHA-256, and extract only `larp_runtime.dll` into Sobia's
+  own application-data folder. It then writes just
+  `[overrides] LARP_RUNTIME_DLL` (absolute path) through the normal locked,
+  backed-up TOML transaction. Sobia does not bundle, re-host, or modify the
+  DLL, and the launcher discloses its upstream repository, release, license,
+  and unsigned third-party status before download. **Only the DLC fix is
+  integrated; the TrueKeys bridge from the same repository is not.** Disabling
+  removes the override and leaves the cached DLL untouched. If another tool
+  already owns `LARP_RUNTIME_DLL`, Sobia refuses to overwrite or remove it.
 - **A more distinctive mark.** The launcher icon and in-app logo depict a
   chilled glass of creamy white sobia with a bold plum **S** drawn in the milk,
   on aubergine glass with a violet halo. One SVG renders the Windows, macOS and
@@ -202,9 +214,9 @@ land through pull requests. Do not run automated tests against a real game
 installation or the real runtime executable.
 
 ```powershell
-npm run check       # types, lint, 55 unit/component tests, build, formatting, notices
+npm run check       # types, lint, 57 unit/component tests, build, formatting, notices
 npm run test:e2e    # 5 browser UI checks with screenshots (needs Edge)
-cargo test --workspace  # 84 Rust tests
+cargo test --workspace  # 91 Rust tests
 npx tauri build --debug --no-bundle
 ```
 

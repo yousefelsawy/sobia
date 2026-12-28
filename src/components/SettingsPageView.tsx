@@ -5,6 +5,7 @@ import { displayValue, whenLabel } from "../lib/format";
 import type { Bridge } from "../lib/bridge";
 import type {
   HdrDisplayInfo,
+  DlcFixOutcome,
   JsonValue,
   SettingSection,
   SettingsPage,
@@ -12,6 +13,7 @@ import type {
   SettingView,
 } from "../lib/types";
 import { HdrStudio } from "./HdrStudio";
+import { DlcFixCard } from "./DlcFixCard";
 import { RtxHdrCard } from "./RtxHdrCard";
 import { SettingControl } from "./SettingControl";
 
@@ -67,6 +69,7 @@ interface SettingsPageViewProps {
   onRevertSettings: (settings: SettingView[], context: string) => void;
   onResetHdrOverrides: () => void;
   onClearLegacyHudOverride: () => void;
+  onDlcFixApplied: (outcome: DlcFixOutcome, message: string) => void;
   onRefreshPeak: () => void;
 }
 
@@ -87,6 +90,7 @@ export function SettingsPageView({
   onRevertSettings,
   onResetHdrOverrides,
   onClearLegacyHudOverride,
+  onDlcFixApplied,
   onRefreshPeak,
 }: SettingsPageViewProps) {
   const [collapsed, setCollapsed] = useState<Set<string>>(() =>
@@ -267,6 +271,17 @@ export function SettingsPageView({
           bridge={bridge}
           root={snapshot.install.root}
           disabled={disabled}
+        />
+      )}
+      {page.id === "launch" && (
+        <DlcFixCard
+          key={snapshot.install.root}
+          bridge={bridge}
+          root={snapshot.install.root}
+          expectedRevision={snapshot.revision}
+          disabled={disabled}
+          readOnlyReason={snapshot.readOnlyReason}
+          onApplied={onDlcFixApplied}
         />
       )}
 
