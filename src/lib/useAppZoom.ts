@@ -35,6 +35,47 @@ function browserLayoutBand(zoom: number): LayoutBand {
   return "wide";
 }
 
+const FALLBACK_VARIABLES = [
+  "--app-zoom",
+  "--app-viewport-width",
+  "--app-viewport-height",
+  "--app-modal-max-height",
+];
+
+function applyCssZoomFallback(zoom: number) {
+  const root = document.documentElement;
+  const shell = document.querySelector<HTMLElement>(".app-shell");
+  const width = window.innerWidth / zoom;
+  const height = window.innerHeight / zoom;
+  const band = browserLayoutBand(zoom);
+  root.style.setProperty("--app-zoom", String(zoom));
+  // Chromium's viewport units can lag across root zoom changes. Set explicit
+  // CSS-pixel dimensions from the real window instead of dividing 100vw/vh,
+  // and put them directly on the shell so zoomed custom properties cannot
+  // leave its layout one frame behind.
+  if (shell) {
+    shell.style.width = `${width}px`;
+    if (band === "mobile" || band === "tiny") {
+      // Wrapped toolbars and flowing settings need normal document height;
+      // the minimum keeps the footer at the bottom of short pages.
+      shell.style.height = "auto";
+      shell.style.minHeight = `${height}px`;
+    } else {
+      shell.style.height = `${height}px`;
+      shell.style.removeProperty("min-height");
+    }
+    shell.style.zoom = String(zoom);
+  }
+  root.style.setProperty("--app-viewport-width", `${width}px`);
+  root.style.setProperty("--app-viewport-height", `${height}px`);
+  root.style.setProperty(
+    "--app-modal-max-height",
+    `${Math.round((window.innerHeight / zoom) * 0.76)}px`,
+  );
+  root.style.zoom = "";
+  root.dataset.uiBand = band;
+}
+
 /** Persistent browser-like page zoom with Ctrl+wheel and keyboard shortcuts. */
 export function useAppZoom() {
   const [zoom, setZoom] = useState(loadZoom);
@@ -47,35 +88,45 @@ export function useAppZoom() {
       // Zoom still works for this session when storage is unavailable.
     }
     if (isTauriRuntime()) {
-      document.documentElement.style.removeProperty("--app-zoom");
-      document.documentElement.style.zoom = "";
-      delete document.documentElement.dataset.uiBand;
+      const root = document.documentElement;
+      for (const property of FALLBACK_VARIABLES) root.style.removeProperty(property);
+      root.style.zoom = "";
+      delete root.dataset.uiBand;
+      const shell = document.querySelector<HTMLElement>(".app-shell");
+      if (shell) {
+        shell.style.removeProperty("width");
+        shell.style.removeProperty("height");
+        shell.style.removeProperty("min-height");
+        shell.style.removeProperty("zoom");
+      }
       let cancelled = false;
+      let stopFallback: (() => void) | null = null;
       void import("@tauri-apps/api/webview")
         .then(({ getCurrentWebview }) => {
           if (!cancelled) return getCurrentWebview().setZoom(zoom);
         })
         .catch(() => {
-          // If the native API is unavailable, the stylesheet fallback still
-          // keeps the interface legible.
-          if (!cancelled) {
-            document.documentElement.style.setProperty("--app-zoom", String(zoom));
-            document.documentElement.style.zoom = String(zoom);
-          }
+          if (cancelled) return;
+          const updateFallback = () => applyCssZoomFallback(zoom);
+          updateFallback();
+          window.addEventListener("resize", updateFallback);
+          stopFallback = () => window.removeEventListener("resize", updateFallback);
         });
       return () => {
         cancelled = true;
+        stopFallback?.();
       };
     }
-    document.documentElement.style.setProperty("--app-zoom", String(zoom));
-    document.documentElement.style.zoom = String(zoom);
-    const updateLayoutBand = () => {
-      document.documentElement.dataset.uiBand = browserLayoutBand(zoom);
-    };
-    updateLayoutBand();
-    window.addEventListener("resize", updateLayoutBand);
+    const updateFallback = () => applyCssZoomFallback(zoom);
+    updateFallback();
+    window.addEventListener("resize", updateFallback);
     return () => {
-      window.removeEventListener("resize", updateLayoutBand);
+      window.removeEventListener("resize", updateFallback);
+      const shell = document.querySelector<HTMLElement>(".app-shell");
+      shell?.style.removeProperty("width");
+      shell?.style.removeProperty("height");
+      shell?.style.removeProperty("min-height");
+      shell?.style.removeProperty("zoom");
       delete document.documentElement.dataset.uiBand;
     };
   }, [zoom]);

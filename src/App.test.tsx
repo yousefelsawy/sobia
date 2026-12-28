@@ -333,19 +333,20 @@ describe("Sobia settings studio", () => {
   it("starts zoomed to 115 percent and supports Ctrl+wheel, keyboard, and reset controls", async () => {
     const user = userEvent.setup();
     await openApp();
-    expect(document.documentElement.style.zoom).toBe("1.15");
+    const zoomValue = () => document.documentElement.style.getPropertyValue("--app-zoom");
+    expect(zoomValue()).toBe("1.15");
     expect(screen.getByRole("button", { name: "Zoom 115 percent. Reset zoom" })).toBeVisible();
 
     fireEvent.wheel(window, { deltaY: -120, ctrlKey: true });
-    await waitFor(() => expect(document.documentElement.style.zoom).toBe("1.25"));
+    await waitFor(() => expect(zoomValue()).toBe("1.25"));
     expect(screen.getByRole("button", { name: "Zoom 125 percent. Reset zoom" })).toBeVisible();
 
     fireEvent.keyDown(window, { key: "-", ctrlKey: true });
-    await waitFor(() => expect(document.documentElement.style.zoom).toBe("1.15"));
+    await waitFor(() => expect(zoomValue()).toBe("1.15"));
     fireEvent.keyDown(window, { key: "-", ctrlKey: true });
-    await waitFor(() => expect(document.documentElement.style.zoom).toBe("1.1"));
+    await waitFor(() => expect(zoomValue()).toBe("1.1"));
     await user.click(screen.getByRole("button", { name: "Zoom 110 percent. Reset zoom" }));
-    await waitFor(() => expect(document.documentElement.style.zoom).toBe("1.15"));
+    await waitFor(() => expect(zoomValue()).toBe("1.15"));
     expect(window.localStorage.getItem("sobia.zoom.v1")).toBe("1.15");
   });
 
