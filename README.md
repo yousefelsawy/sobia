@@ -153,6 +153,10 @@ runtime, mods, or third-party brand assets.
   leaves a visible spotlight ring around the matched row so you never have to
   scan the tab for it.
 
+![Changed view showing custom settings compared with LMB 0.9.1 defaults](docs/screenshots/changed-default-baseline.png)
+
+*Changed view against the **LMB 0.9.1 defaults** baseline with no built-in preset identified. Every row shows its old and new value, and each one can be reverted individually without touching the rest of the file. Captured from a synthetic profile in the browser preview; `lmb.toml` was not edited.*
+
 ![Profiles page with verified active status and preview-only guards in the browser demo](docs/screenshots/profiles.png)
 
 *Profiles in the browser preview are read-only; the packaged app enables them with native save/open dialogs.*
