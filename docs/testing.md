@@ -73,7 +73,7 @@ and it does not launch LMB or the game.
 
 ### Frontend
 
-`npm test` currently runs **57 Vitest tests** in seven files:
+`npm test` currently runs **60 Vitest tests** in seven files:
 
 - 14 color/contrast/WCAG unit tests (including semantic status colors on
   custom raw and tinted surfaces) and 3 theme-storage tests;
@@ -100,7 +100,7 @@ and it does not launch LMB or the game.
   auto-dismissal of an Undo-bearing saved toast, the transient `is-writing`
   shell state during a delayed save, and persistence of the new Graphite
   Monochrome dark theme.
-- 9 launch-flow React tests with a mocked native bridge: launching with the
+- 11 launch-flow React tests with a mocked native bridge: launching with the
   chosen root, disabling edits and reloading after exit, showing a failed
   launch and reading a log only on request, recovering when the start call
   itself rejects, and re-attaching after a renderer boot or a backend
@@ -110,12 +110,15 @@ and it does not launch LMB or the game.
   accelerator keys so DevTools reload shortcuts are not part of the app.
   Two regression tests cover a failed status lookup during in-progress
   recovery and during boot: both remain locked and retry instead of releasing
-  editing on an unproven failure.
-- 6 release-feature component tests: administrator-rights confirmation and
+  editing on an unproven failure. Auto-close additions verify that an enabled
+  running session calls the close command after its grace delay, and a
+  disabled preference never closes the window.
+- 7 release-feature component tests: administrator-rights confirmation and
   elevated RTX HDR disable, refusal not reported as success, honest unavailable
   update feed with LMB version visible, and download/verify followed by a
   separate explicit installer confirmation; upstream DLC-fix disclosure and
-  confirmation, and refusal to overwrite a foreign `LARP_RUNTIME_DLL`.
+  confirmation, refusal to overwrite a foreign `LARP_RUNTIME_DLL`, and the
+  accessible memory-saver switch with on/off explanations.
 
 Rust has **91 workspace tests**: 30 adapter tests (24 integration + 6 unit) and
 61 Tauri-side tests. The Tauri total includes 31 synthetic RTX HDR tests

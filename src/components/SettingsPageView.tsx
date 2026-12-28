@@ -14,6 +14,7 @@ import type {
 } from "../lib/types";
 import { HdrStudio } from "./HdrStudio";
 import { DlcFixCard } from "./DlcFixCard";
+import { LaunchBehaviorCard } from "./LaunchBehaviorCard";
 import { RtxHdrCard } from "./RtxHdrCard";
 import { SettingControl } from "./SettingControl";
 
@@ -70,6 +71,8 @@ interface SettingsPageViewProps {
   onResetHdrOverrides: () => void;
   onClearLegacyHudOverride: () => void;
   onDlcFixApplied: (outcome: DlcFixOutcome, message: string) => void;
+  autoCloseOnLaunch: boolean;
+  onAutoCloseChange: (enabled: boolean) => void;
   onRefreshPeak: () => void;
 }
 
@@ -91,6 +94,8 @@ export function SettingsPageView({
   onResetHdrOverrides,
   onClearLegacyHudOverride,
   onDlcFixApplied,
+  autoCloseOnLaunch,
+  onAutoCloseChange,
   onRefreshPeak,
 }: SettingsPageViewProps) {
   const [collapsed, setCollapsed] = useState<Set<string>>(() =>
@@ -274,15 +279,22 @@ export function SettingsPageView({
         />
       )}
       {page.id === "launch" && (
-        <DlcFixCard
-          key={snapshot.install.root}
-          bridge={bridge}
-          root={snapshot.install.root}
-          expectedRevision={snapshot.revision}
-          disabled={disabled}
-          readOnlyReason={snapshot.readOnlyReason}
-          onApplied={onDlcFixApplied}
-        />
+        <>
+          <LaunchBehaviorCard
+            autoClose={autoCloseOnLaunch}
+            disabled={disabled}
+            onChange={onAutoCloseChange}
+          />
+          <DlcFixCard
+            key={snapshot.install.root}
+            bridge={bridge}
+            root={snapshot.install.root}
+            expectedRevision={snapshot.revision}
+            disabled={disabled}
+            readOnlyReason={snapshot.readOnlyReason}
+            onApplied={onDlcFixApplied}
+          />
+        </>
       )}
 
       <div className="sections">

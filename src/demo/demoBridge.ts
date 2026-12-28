@@ -200,6 +200,9 @@ export function createDemoBridge(): Bridge {
       launch.error = "Preview mode never starts a game. Run the desktop app to launch LMB.";
       return clone(launch);
     },
+    async closeWhilePlaying() {
+      failure("previewOnly", "The browser preview never closes itself.");
+    },
     async launchStatus(): Promise<LaunchStatus> {
       return clone(launch);
     },

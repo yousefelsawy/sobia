@@ -22,6 +22,7 @@ function createHarness() {
     return launchState;
   });
   const launchStatus = vi.fn(async () => launchState);
+  const closeWhilePlaying = vi.fn(async () => undefined);
   const readLaunchLog = vi.fn(async () => ({
     file: "logs/play.log.err",
     content: "ERROR: the synthetic fixture rejected this launch",
@@ -46,6 +47,7 @@ function createHarness() {
     pickProfileFile: () => demo.pickProfileFile(),
     saveProfileExport: (root) => demo.saveProfileExport(root),
     startLaunch,
+    closeWhilePlaying,
     launchStatus,
     readLaunchLog,
     rtxHdrStatus: (root) => demo.rtxHdrStatus(root),
@@ -70,6 +72,7 @@ function createHarness() {
   return {
     bridge,
     startLaunch,
+    closeWhilePlaying,
     launchStatus,
     readLaunchLog,
     loadSettings,
@@ -89,6 +92,8 @@ describe("official LMB launch flow", () => {
   beforeEach(() => {
     resetDemoSession();
     window.localStorage.clear();
+    // Existing lifecycle tests keep the window open to observe status/reloads.
+    window.localStorage.setItem("sobia.closeOnLaunch.v1", "false");
   });
 
   it("launches through the bridge, locks editing while running, and reloads after a clean exit", async () => {
@@ -285,5 +290,28 @@ describe("official LMB launch flow", () => {
     expect(await screen.findByText("LMB is running")).toBeVisible();
     expect(await screen.findByRole("button", { name: "Running via LMB" })).toBeDisabled();
     expect(screen.queryByRole("alert", { name: "Launch problem" })).not.toBeInTheDocument();
+  });
+
+  it("frees Sobia's window after the launch grace period when auto-close is enabled", async () => {
+    window.localStorage.setItem("sobia.closeOnLaunch.v1", "true");
+    const harness = createHarness();
+    const user = userEvent.setup();
+    await openNativeApp(harness);
+    await user.click(screen.getByRole("button", { name: "Play via LMB" }));
+    await waitFor(() => expect(harness.startLaunch).toHaveBeenCalledWith(ROOT));
+    expect(harness.closeWhilePlaying).not.toHaveBeenCalled();
+    await waitFor(() => expect(harness.closeWhilePlaying).toHaveBeenCalledOnce(), {
+      timeout: 3500,
+    });
+  });
+
+  it("keeps the window open for live status when auto-close is disabled", async () => {
+    const harness = createHarness();
+    const user = userEvent.setup();
+    await openNativeApp(harness);
+    await user.click(screen.getByRole("button", { name: "Play via LMB" }));
+    expect(await screen.findByText("LMB is running")).toBeVisible();
+    await new Promise((resolve) => window.setTimeout(resolve, 1800));
+    expect(harness.closeWhilePlaying).not.toHaveBeenCalled();
   });
 });

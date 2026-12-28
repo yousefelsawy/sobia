@@ -138,6 +138,14 @@ runtime, mods, or third-party brand assets.
   HDR on for the game on the selected monitor and turns it off again when the
   game ends, but only if it was the one that switched it on. Sobia does not
   toggle Windows HDR itself and does not change those LMB settings.
+- **Memory saver while playing.** On the Launch page, **Close Sobia while you
+  play** is on by default. After a short grace check that LMB is still running,
+  Sobia closes its window to release WebView memory; the independently running
+  LMB process continues. Reopening Sobia after the session reloads the saved
+  settings. If LMB exits or reports failure during the grace period, Sobia
+  stays open with the status/error. Turn the preference off to keep live
+  status, log access and automatic post-exit reload. This is a local Sobia
+  preference stored in WebView storage, never a write to `lmb.toml`.
 - **Find anything, then see it.** Search across settings, their descriptions,
   paths, and values with `Ctrl+K` from a rounded input well. Choosing a result
   opens its section, scrolls the setting to the centre, moves focus, and
@@ -214,7 +222,7 @@ land through pull requests. Do not run automated tests against a real game
 installation or the real runtime executable.
 
 ```powershell
-npm run check       # types, lint, 57 unit/component tests, build, formatting, notices
+npm run check       # types, lint, 60 unit/component tests, build, formatting, notices
 npm run test:e2e    # 5 browser UI checks with screenshots (needs Edge)
 cargo test --workspace  # 91 Rust tests
 npx tauri build --debug --no-bundle

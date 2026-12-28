@@ -8,6 +8,7 @@ import type { RtxHdrView, StagedUpdate, UpdateCandidate, UpdateStatus } from "..
 import { RtxHdrCard } from "./RtxHdrCard";
 import { UpdateDialog } from "./UpdateDialog";
 import { DlcFixCard } from "./DlcFixCard";
+import { LaunchBehaviorCard } from "./LaunchBehaviorCard";
 import type { DlcFixStatus } from "../lib/types";
 
 function mockBridge(overrides: Partial<Bridge>): Bridge {
@@ -222,5 +223,23 @@ describe("community DLC fix option", () => {
       "Sobia will not overwrite or remove another tool's runtime override.",
     );
     expect(screen.queryByRole("button", { name: /DLC fix/ })).not.toBeInTheDocument();
+  });
+});
+
+describe("memory saver preference", () => {
+  it("explains auto-close and exposes an accessible on/off switch", async () => {
+    const user = userEvent.setup();
+    const onChange = vi.fn();
+    const { rerender } = render(
+      <LaunchBehaviorCard autoClose disabled={false} onChange={onChange} />,
+    );
+    const toggle = screen.getByRole("switch", { name: "Close Sobia while you play" });
+    expect(toggle).toHaveAttribute("aria-checked", "true");
+    expect(screen.getByText(/Sobia closes its window to free WebView memory/)).toBeVisible();
+    await user.click(toggle);
+    expect(onChange).toHaveBeenCalledWith(false);
+    rerender(<LaunchBehaviorCard autoClose={false} disabled={false} onChange={onChange} />);
+    expect(toggle).toHaveAttribute("aria-checked", "false");
+    expect(screen.getByText(/keeping live launch status, the log excerpt/)).toBeVisible();
   });
 });

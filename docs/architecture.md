@@ -217,6 +217,18 @@ Current implementation:
   Windows HDR, preserving that lifecycle by starting only the official LMB
   launcher.
 
+### Optional memory saver
+
+`sobia.closeOnLaunch.v1` is a local WebView preference, not an LMB setting.
+It is on by default. After a launch is confirmed `running`, the UI waits a
+1.6-second grace period while normal polling continues; an immediate failure or
+exit cancels the timer. It then calls `close_while_playing`; the Rust command
+re-checks the live manager status, refuses if LMB is no longer running, and
+closes only the Sobia window. LMB is an independent null-stdio child process
+and continues normally. Reopening Sobia loads the saved folder and settings
+from disk. With the preference off, Sobia remains open for live status, log
+excerpts and automatic reloads. No background Sobia supervisor is left behind.
+
 ## Display peak detection
 
 `display::primary_hdr_peak` queries DXGI for the active output at desktop origin
@@ -299,10 +311,34 @@ foreign `LARP_RUNTIME_DLL` value is reported and never overwritten or removed.
 
 ## Future adapters
 
-Other LARP-family launchers do not share one settings schema. A future adapter
-implements the same trait boundary as LMB: discover, read, validate, write, and
-launch. The UI must not branch on LMB filenames. A version without a tested
-adapter is shown as unsupported/read-only.
+Other LARP-family launchers do not share one settings schema, and the current
+code is a **dedicated LMB adapter boundary, not a finished multi-launcher
+plugin architecture**. `crates/sobia-lmb` is a pure Rust crate that owns
+discovery, version gating, lossless reads/writes, profiling and launch plans;
+the Tauri layer calls those functions rather than manipulating TOML itself.
+The generic snapshot/setting model covers most of the studio UI, which makes a
+second adapter feasible. There is not yet a Rust trait or dynamic registry
+behind it, however.
+
+To migrate to another launcher: implement and test a new pure adapter crate
+for its file format, capabilities, version contract, launch plan and writes;
+introduce a trait/enum boundary in the Tauri command layer; and add a neutral
+settings page schema. The shell, zoom, themes, accessibility, update signer,
+settings transaction presentation and generic Changed/Profiles views can be
+reused. LMB-specific pieces to redesign or gate are the HDR studio and override
+semantics, NVIDIA per-game RTX HDR/DLC-fix cards, LMB preset exports, title and
+copy, and the official `larp-launcher --play` verification. Do not present
+another launcher as supported until its real write/launch contract has its own
+fixtures and review.
+
+To update for a newer LMB: treat it as a new adapter version, not a settings
+refresh. Refresh the vendored registry metadata, review changed defaults and
+removed/renamed keys, update the strict version contract and translation
+filters, re-check HDR override/write semantics against upstream, remove
+retired compatibility workarounds when upstream fixes them, update DLC-fix
+pinning only after reviewing its upstream compatibility, then run fixtures and
+real-hardware smoke checks. Until that work lands, Sobia leaves unknown LMB
+versions read-only rather than risking a lossy write.
 
 ## Non-goals
 
