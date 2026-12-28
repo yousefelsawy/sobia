@@ -404,6 +404,29 @@ fn start_launch(
 }
 
 #[tauri::command]
+#[allow(clippy::needless_pass_by_value)]
+fn close_while_playing(
+    app: AppHandle,
+    manager: State<'_, LaunchManager>,
+) -> Result<(), CommandError> {
+    if manager.status().phase != "running" {
+        return Err(CommandError::new(
+            "notRunning",
+            "Sobia will stay open because LMB is no longer reported as running.",
+        ));
+    }
+    let window = app
+        .get_webview_window("main")
+        .ok_or_else(|| CommandError::new("closeFailed", "Sobia could not find its main window."))?;
+    window.close().map_err(|error| {
+        CommandError::new(
+            "closeFailed",
+            format!("Sobia could not close itself: {error}"),
+        )
+    })
+}
+
+#[tauri::command]
 #[allow(clippy::needless_pass_by_value)] // Tauri's command extractor owns its arguments.
 fn launch_status(manager: State<'_, LaunchManager>) -> LaunchStatus {
     manager.status()
@@ -866,6 +889,7 @@ pub fn run() {
             apply_settings,
             reset_hdr_overrides,
             start_launch,
+            close_while_playing,
             launch_status,
             read_launch_log,
             detect_hdr_display,

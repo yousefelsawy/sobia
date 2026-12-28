@@ -35,6 +35,7 @@ export interface Bridge {
   pickProfileFile(): Promise<ProfileFileSelection | null>;
   saveProfileExport(root: string): Promise<string | null>;
   startLaunch(root: string): Promise<LaunchStatus>;
+  closeWhilePlaying(): Promise<void>;
   launchStatus(): Promise<LaunchStatus>;
   readLaunchLog(root: string): Promise<LaunchLogExcerpt | null>;
   detectHdrDisplay(): Promise<HdrDisplayInfo>;
@@ -100,6 +101,7 @@ const nativeBridge: Bridge = {
   pickProfileFile: () => invoke<ProfileFileSelection | null>("pick_profile_file"),
   saveProfileExport: (root) => invoke<string | null>("save_profile_export", { root }),
   startLaunch: (root) => invoke<LaunchStatus>("start_launch", { root }),
+  closeWhilePlaying: () => invoke<void>("close_while_playing"),
   launchStatus: () => invoke<LaunchStatus>("launch_status"),
   readLaunchLog: (root) => invoke<LaunchLogExcerpt | null>("read_launch_log", { root }),
   detectHdrDisplay: () => invoke<HdrDisplayInfo>("detect_hdr_display"),

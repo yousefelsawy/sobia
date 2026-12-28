@@ -36,6 +36,8 @@ import "./styles/app.css";
 
 const INSTALL_STORAGE_KEY = "sobia.install.v1";
 const DETAIL_STORAGE_KEY = "sobia.detail-level.v1";
+const AUTO_CLOSE_STORAGE_KEY = "sobia.closeOnLaunch.v1";
+const AUTO_CLOSE_GRACE_MS = 1600;
 const defaultBridge = getDefaultBridge();
 const IDLE_LAUNCH: LaunchStatus = {
   phase: "idle",
@@ -84,6 +86,14 @@ function loadShowAllSettings(): boolean {
     return window.localStorage.getItem(DETAIL_STORAGE_KEY) === "all";
   } catch {
     return false;
+  }
+}
+
+function loadAutoCloseOnLaunch(): boolean {
+  try {
+    return window.localStorage.getItem(AUTO_CLOSE_STORAGE_KEY) !== "false";
+  } catch {
+    return true;
   }
 }
 
@@ -148,6 +158,8 @@ export default function App({ bridge = defaultBridge }: AppProps) {
   const [toastHovered, setToastHovered] = useState(false);
   const [confirm, setConfirm] = useState<ConfirmState | null>(null);
   const [launch, setLaunch] = useState<LaunchStatus>(IDLE_LAUNCH);
+  const [autoCloseOnLaunch, setAutoCloseState] = useState(loadAutoCloseOnLaunch);
+  const [autoCloseArmed, setAutoCloseArmed] = useState(false);
   const [launchStarting, setLaunchStarting] = useState(false);
   const [launchError, setLaunchError] = useState<string | null>(null);
   const [launchLog, setLaunchLog] = useState<LaunchLogExcerpt | null>(null);
@@ -186,6 +198,15 @@ export default function App({ bridge = defaultBridge }: AppProps) {
     }
   };
 
+  const setAutoCloseOnLaunch = (value: boolean) => {
+    setAutoCloseState(value);
+    try {
+      window.localStorage.setItem(AUTO_CLOSE_STORAGE_KEY, String(value));
+    } catch {
+      // The in-memory preference still works for this session.
+    }
+  };
+
   useEffect(() => {
     const root = document.documentElement;
     if (reducedMotion === null) delete root.dataset.reducedMotion;
@@ -199,6 +220,27 @@ export default function App({ bridge = defaultBridge }: AppProps) {
       // The App-level choice still lasts across pages for this session.
     }
   }, [showAllSettings]);
+
+  useEffect(() => {
+    if (
+      !autoCloseOnLaunch ||
+      !autoCloseArmed ||
+      launch.phase !== "running" ||
+      bridge.mode === "demo"
+    ) {
+      return;
+    }
+    // Stay present through the immediate-failure window. A healthy LMB launch
+    // keeps the manager in "running"; failures/exits cancel this effect before
+    // the timer fires, and the backend re-checks the live status before closing.
+    const timer = window.setTimeout(() => {
+      void bridge.closeWhilePlaying().catch((reason: unknown) => {
+        setAutoCloseArmed(false);
+        notify("info", errorMessage(reason));
+      });
+    }, AUTO_CLOSE_GRACE_MS);
+    return () => window.clearTimeout(timer);
+  }, [autoCloseOnLaunch, autoCloseArmed, launch.phase, bridge, notify]);
 
   useEffect(() => {
     if (busy) return;
@@ -497,6 +539,7 @@ export default function App({ bridge = defaultBridge }: AppProps) {
     setLaunchError(null);
     setLaunchLog(null);
     setLaunchLogLoading(false);
+    setAutoCloseArmed(false);
     try {
       const next = await bridge.startLaunch(root);
       if (next.phase === "failed") {
@@ -508,6 +551,7 @@ export default function App({ bridge = defaultBridge }: AppProps) {
         notify("error", message);
         return;
       }
+      if (next.phase === "running") setAutoCloseArmed(true);
       if (next.phase === "exited") {
         // A launcher can exit before the first watcher poll. Treat that as a
         // completed session rather than leaving the interface in "starting".
@@ -525,6 +569,7 @@ export default function App({ bridge = defaultBridge }: AppProps) {
           const status = await bridge.launchStatus();
           if (status.phase === "running") {
             setLaunch(status);
+            setAutoCloseArmed(true);
             notify("info", "LMB is already running. Reattached to its session.");
             return;
           }
@@ -1008,6 +1053,8 @@ export default function App({ bridge = defaultBridge }: AppProps) {
               onResetHdrOverrides={requestResetHdrOverrides}
               onClearLegacyHudOverride={clearLegacyHudOverride}
               onDlcFixApplied={handleDlcFixApplied}
+              autoCloseOnLaunch={autoCloseOnLaunch}
+              onAutoCloseChange={setAutoCloseOnLaunch}
               onRefreshPeak={() => void detectPeak(true)}
             />
           )}
