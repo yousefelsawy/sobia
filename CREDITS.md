@@ -37,15 +37,16 @@ Apache-2.0, MPL-2.0, Unicode-3.0, Zlib, BSD, and Unlicense terms), and npm
 packages pinned in `package-lock.json`.
 
 [`THIRD_PARTY_NOTICES.txt`](THIRD_PARTY_NOTICES.txt) is the generated,
-human-readable inventory of the 226 resolved Rust packages for the Windows x64
-normal/build graph and the 10-package runtime npm closure, with 146 unique
+human-readable inventory of the 262 resolved Rust packages for the Windows x64
+normal/build graph and the 10 listed npm packages (8 runtime plus 2 type-only entries), with 175 unique
 license texts. It is produced by `npm run notices` from local package sources.
 Six crates.io archives omit their license files; their upstream project texts
 are supplied under [`scripts/licenses/`](scripts/licenses/README.md) or reused
 from another package in the same project. Run `npm run notices` after changing
 dependencies; `npm run notices:check` fails if the checked-in notice is stale.
-Development-only npm packages and non-Windows Rust targets are outside this
-inventory. Any future binary installer must ship this notice and the notices
+The lockfile selection includes eight runtime npm packages plus two type-only
+packages; other development-only npm packages and non-Windows Rust targets are
+outside this inventory. Any future binary installer must ship this notice and the notices
 required by its bundler. Source-level attribution for the upstream snapshot is
 in [`third_party/lmb/UPSTREAM.md`](third_party/lmb/UPSTREAM.md), beside the
 retained GPL license copy.

@@ -68,7 +68,7 @@ impl HdrField {
                 "Luminance target for LMB's HUD overlay in nits. Sobia pins this through the startup-only HUD override, so the HUD can be comfortable without changing the scene's paper white. This is a derived luminance value, not a monitor measurement."
             }
             Self::Scene => {
-                "Paper-white target for the rendered scene in nits. Sobia writes LMB's scene startup override separately from HUD paper white, keeping the two values independent. Lower numbers dim the scene's midtones."
+                "Paper-white target for the rendered scene in nits. Sobia writes LMB's scene startup override; lower numbers dim the scene's midtones. HUD brightness is not controlled here."
             }
             Self::Floor => {
                 "LMB's near-black cleanup, from 0 to 1. Zero leaves it off and is the safe baseline for a scene whose black floor should stay unaffected. It is a cleanup amount, not a nits value."
@@ -1185,7 +1185,7 @@ impl PageBuilder {
             ),
             "display" => (
                 "Display & HDR",
-                "Screen pacing plus explicit HDR controls. HUD brightness and scene paper white stay separate.",
+                "Screen pacing plus explicit HDR controls for scene paper white, black floor and peak brightness.",
                 "monitor",
             ),
             "controls" => (

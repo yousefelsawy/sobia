@@ -73,7 +73,12 @@ restricted to the bundled application.
 The commands currently exposed are `app_info`, `load_settings`,
 `apply_settings`, `reset_hdr_overrides`, `start_launch`, `launch_status`,
 `read_launch_log`, `detect_hdr_display`, `apply_builtin_profile`,
-`apply_imported_profile`, `pick_profile_file`, and `save_profile_export`.
+`apply_imported_profile`, `pick_profile_file`, `save_profile_export`,
+`rtx_hdr_status`, `rtx_hdr_disable`, `rtx_hdr_restore`,
+`rtx_hdr_disable_elevated`, `rtx_hdr_restore_elevated`, `check_for_update`,
+`download_update`, and `install_update`. The RTX commands derive the one
+supported `larp.exe` path from the validated install root; update commands
+accept only a signed `UpdateCandidate` and compute staging locations in Rust.
 Folder selection and profile file selection use the dialog plugin directly.
 The webview never supplies an export destination: Rust opens the save dialog
 and writes only to the user's chosen path, never over the live `lmb.toml`
@@ -220,11 +225,45 @@ fields describe the SDR desktop, not the display's HDR capability; Sobia
 therefore reports no peak and never overwrites the saved value from that
 reading. This is a target/hint, not a colorimeter measurement.
 
-The HDR studio exposes LMB's `display.hdr_peak_nits` as a fourth lane. It
+The HDR studio exposes LMB's `display.hdr_peak_nits` as a lane alongside scene
+paper white and black floor. It
 issues one automatic read when a session becomes ready, shows the result in
 the lane, and applies the captured nits with Undo only when a reliable
 HDR-active peak is available. Users can request another read with **Refresh
 from display**.
+
+## NVIDIA RTX HDR profile control
+
+`rtx_hdr.rs` exists because NVIDIA RTX HDR is a driver-level HDR pass that can
+overlap the game's own HDR output. It dynamically loads NVAPI, resolves the
+game's per-game driver profile, and reads only the RTX HDR enable and driver
+flag DWORDs the profile itself owns. It is not part of the LMB adapter and
+does not read or write `lmb.toml`.
+
+The Display & HDR card shows the driver-reporting state. Disable requires an
+explicit confirmation explaining administrator rights. The backend first
+backs up the original values under Sobia application data, then attempts the
+write; when Windows elevation is needed the Tauri layer starts a narrowly
+generated PowerShell helper using the validated game executable and backup.
+The UI reports success only after a fresh driver read. Restore checks that the
+backup belongs to the same executable and profile and consumes it only after
+verified success.
+
+## Signed launcher updates
+
+`updater.rs` is self-contained and has no LMB argument. `check_latest` reads
+GitHub Releases metadata for the public Sobia repository once a signing key is
+configured, then verifies `latest.json` with an embedded Ed25519 public key.
+`download_and_verify` stages the installer under Sobia local application data
+after checking its signed size and SHA-256. `install_update` launches that
+staged installer only after a separate confirmation in the UI.
+
+Sobia and LMB have independent version contracts. Updating or reinstalling
+Sobia does not discover, update, migrate, or rewrite LMB. After the installer
+replaces the launcher, the existing `inspect_install` compatibility check
+remains authoritative: a newer Sobia presented with an older or unknown LMB
+version keeps that installation read-only. The private offline signing key is
+kept outside tracked files.
 
 ## Data ownership
 
@@ -233,6 +272,7 @@ from display**.
 | Game settings | LMB / user | `<LMB root>/lmb.toml` |
 | Launch logs | LMB | `<LMB root>/logs` and root logs |
 | Recovery copies | Sobia | Sobia application data directory (outside the LMB install) |
+| RTX HDR backup/staged installer | Sobia | Sobia local application data directory |
 | Themes/motion preference/recent root | Sobia | WebView local preference storage |
 | Source, docs, tests | Sobia | This repository |
 | Session notes and local paths | maintainer only | ignored `docs/local/` |

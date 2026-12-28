@@ -75,11 +75,11 @@ export function WelcomeScreen({ busy, error, onChooseFolder }: WelcomeScreenProp
               <span>DISPLAY &amp; HDR</span>
               <span className="status-pill is-good">HDR on</span>
             </div>
-            <h2>A split that feels right.</h2>
+            <h2>Scene luminance, kept clear.</h2>
             <div className="welcome-preview__values">
               <div>
-                <strong>120</strong>
-                <span>HUD · nits</span>
+                <strong>1532</strong>
+                <span>Peak · nits</span>
               </div>
               <div>
                 <strong>203</strong>
@@ -92,7 +92,7 @@ export function WelcomeScreen({ busy, error, onChooseFolder }: WelcomeScreenProp
             </div>
             <div className="welcome-preview__rows" aria-hidden="true">
               <div>
-                <span>HUD paper white</span>
+                <span>HDR peak target</span>
                 <span className="fake-switch" />
               </div>
               <div>

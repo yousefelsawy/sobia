@@ -175,12 +175,12 @@ export function InsightPanel({
           HDR NOTES
         </div>
         <h2 className="insight-panel__title">
-          {snapshot.hdr.enabled ? "The split is live." : "HDR is currently off."}
+          {snapshot.hdr.enabled ? "HDR at a glance." : "HDR is currently off."}
         </h2>
         <p className="insight-panel__body">
           {snapshot.hdr.overridesActive
-            ? `Sobia has pinned ${snapshot.hdr.hudPaperWhite} nits for the HUD and ${snapshot.hdr.scenePaperWhite} nits for the scene.`
-            : "LMB’s coupled fallback is still in charge until you pin one of the luminance values."}
+            ? `Sobia has pinned scene paper white at ${snapshot.hdr.scenePaperWhite} nits and black floor at ${snapshot.hdr.blackFloor.toFixed(3)}.`
+            : "LMB owns HDR brightness. Sobia only adjusts scene paper white, black floor, and peak target when you ask."}
         </p>
         <ul className="insight-list">
           {snapshot.hdr.notes.map((note) => (

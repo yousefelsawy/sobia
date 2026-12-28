@@ -18,7 +18,7 @@ by risk, and completion notes say what actually ran.
 
 ### Rust: pure adapter and Tauri boundary
 
-`cargo test --workspace` currently runs **41 tests**:
+`cargo test --workspace` currently runs **84 tests**:
 
 - **29 adapter tests** in `sobia-lmb` (23 integration, 6 core unit tests):
   install detection and contract gate;
@@ -54,6 +54,9 @@ by risk, and completion notes say what actually ran.
   rejection of traversal/symlinked log candidates on supported systems.
 - **2 display-detection tests**: luminance rounding/bounds and a real local
   probe that only reports a peak while Windows HDR is active.
+- **31 RTX HDR module tests** and **12 signed-updater tests** (see the summary
+  after the frontend list below). Both modules are synthetic and perform no
+  live NVIDIA write, elevated launch, real download, or installer run.
 
 One launch test compiles a tiny stub launcher with the local Rust compiler into
 a temporary synthetic LMB 0.9.1 folder, then runs the **real production spawn
@@ -66,15 +69,15 @@ and it does not launch LMB or the game.
 
 ### Frontend
 
-`npm test` currently runs **49 Vitest tests** in six files:
+`npm test` currently runs **55 Vitest tests** in seven files:
 
-- 13 color/contrast/WCAG unit tests (including semantic status colors on
+- 14 color/contrast/WCAG unit tests (including semantic status colors on
   custom raw and tinted surfaces) and 3 theme-storage tests;
 - 5 synthetic demo-bridge tests (typed snapshot, independent HDR update,
   stale-revision rejection, startup-override reset, and preview-only profile
   methods refusing to fake a verified change);
 - 2 setting-control tests for editable and read-only unset raw booleans;
-- 17 React integration tests: overview, editing scene paper white without showing a HUD brightness control,
+- 18 React integration tests: overview, editing scene paper white without showing a HUD brightness control,
   floor, focus staying in a numeric control after Enter, Escape cancelling an
   invalid draft, Changed revert with confirmation, `Ctrl+K` search focusing the
   chosen setting, search and confirmation focus traps with opener restoration,
@@ -89,8 +92,10 @@ and it does not launch LMB or the game.
   Ctrl+- and reset controls and persistent 115% storage; and Essentials-first
   sections with a remembered Show all choice. Motion/guardrail additions check
   the crisp zero-stroke filled Play icon, the inline Tree Tessellation warning
-  copied from upstream LMB plus its one-click disable path, and real-timer
-  auto-dismissal of an Undo-bearing saved toast.
+  copied from upstream LMB plus its one-click disable path, real-timer
+  auto-dismissal of an Undo-bearing saved toast, the transient `is-writing`
+  shell state during a delayed save, and persistence of the new Graphite
+  Monochrome dark theme.
 - 9 launch-flow React tests with a mocked native bridge: launching with the
   chosen root, disabling edits and reloading after exit, showing a failed
   launch and reading a log only on request, recovering when the start call
@@ -102,6 +107,20 @@ and it does not launch LMB or the game.
   Two regression tests cover a failed status lookup during in-progress
   recovery and during boot: both remain locked and retry instead of releasing
   editing on an unproven failure.
+- 4 release-feature component tests: administrator-rights confirmation and
+  elevated RTX HDR disable, refusal not reported as success, honest unavailable
+  update feed with LMB version visible, and download/verify followed by a
+  separate explicit installer confirmation.
+
+Rust has **84 workspace tests**: 29 adapter tests (23 integration + 6 unit) and
+55 Tauri-side tests. The Tauri total includes 31 synthetic RTX HDR tests
+(struct layouts, DWORD ownership, backup round trips, corruption, inherited
+values, profile mismatch, elevation and script quoting) and 12 updater tests
+(signed manifest canonical bytes, Ed25519 verification, path/asset validation,
+version ordering, loopback downloads, hashes and staging). These suites never
+write a live NVIDIA profile, modify LMB, or run an installer. Read-only NVAPI
+probe results on the current machine are recorded separately as hardware
+verification evidence; they are not a substitute for synthetic unit tests.
 
 `npm run test:e2e` runs **5 Playwright checks** against the Vite harness using
 the installed Microsoft Edge. They cover Overview, Display & HDR, Graphics,
@@ -132,13 +151,15 @@ saved under ignored
 `npm run notices` regenerates [`THIRD_PARTY_NOTICES.txt`](../THIRD_PARTY_NOTICES.txt)
 from `package-lock.json`, installed runtime npm packages, `Cargo.lock`, and
 Cargo registry sources for the resolved Windows x64 normal/build graph. The
-current output covers 226 Rust packages and 10 runtime npm packages with 146
+current output covers 262 Rust packages and 10 listed npm packages with 175
 unique license texts; every included package has a text reference. Six crates
 whose published archives omit license files use upstream project texts copied
-under [`scripts/licenses/`](../scripts/licenses/README.md). The generator is
-deterministic (`npm run notices:check`), and development-only npm packages plus
-non-Windows targets are intentionally outside this source distribution
-inventory. Binary packaging still must ship the notice and any additional
+under [`scripts/licenses/`](../scripts/licenses/README.md); two further crates
+reuse donor texts from other packages in the same project. The generator is
+deterministic (`npm run notices:check`). The lockfile selection includes eight
+runtime npm packages plus two type-only packages; other development-only npm
+packages and non-Windows targets are intentionally outside this source
+distribution inventory. Binary packaging still must ship the notice and any additional
 notices required by the bundler.
 
 ## Still required before release

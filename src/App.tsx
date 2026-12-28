@@ -12,6 +12,7 @@ import { ProfilesPage } from "./components/ProfilesPage";
 import { SearchPalette } from "./components/SearchPalette";
 import { SettingsPageView, type FocusRequest } from "./components/SettingsPageView";
 import { TopBar } from "./components/TopBar";
+import { UpdateDialog } from "./components/UpdateDialog";
 import { WelcomeScreen } from "./components/WelcomeScreen";
 import { errorCode, errorMessage, getDefaultBridge, type Bridge } from "./lib/bridge";
 import { BUILTIN_PROFILE_DEFINITIONS } from "./lib/profiles";
@@ -141,6 +142,7 @@ export default function App({ bridge = defaultBridge }: AppProps) {
   const [focusRequest, setFocusRequest] = useState<FocusRequest | null>(null);
   const [busy, setBusy] = useState(false);
   const [searchOpen, setSearchOpen] = useState(false);
+  const [updatesOpen, setUpdatesOpen] = useState(false);
   const [toast, setToast] = useState<ToastState | null>(null);
   const [toastHovered, setToastHovered] = useState(false);
   const [confirm, setConfirm] = useState<ConfirmState | null>(null);
@@ -326,7 +328,7 @@ export default function App({ bridge = defaultBridge }: AppProps) {
   }, [toast, toastHovered]);
 
   useEffect(() => {
-    if (bootStatus !== "ready" || confirm) return;
+    if (bootStatus !== "ready" || confirm || updatesOpen) return;
     const onKeyDown = (event: KeyboardEvent) => {
       if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "k") {
         event.preventDefault();
@@ -335,7 +337,7 @@ export default function App({ bridge = defaultBridge }: AppProps) {
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [bootStatus, confirm]);
+  }, [bootStatus, confirm, updatesOpen]);
 
   // LMB's start lock is held for the lifetime of the game. Re-read when it
   // releases, so controls re-enable and any LMB-side repair is reflected.
@@ -683,13 +685,21 @@ export default function App({ bridge = defaultBridge }: AppProps) {
     setConfirm({
       title: "Remove startup HDR overrides?",
       message:
-        "LMB will return to its coupled HDR Paper White fallback. The HUD and scene may use the same value at the next launch until you pin them again.",
+        "LMB will return to its own HDR paper-white fallback. Scene paper-white and black-floor startup overrides may use the same value at the next launch until you pin them again.",
       confirmLabel: "Remove overrides",
       onConfirm: () => {
         setConfirm(null);
         void resetHdrOverrides();
       },
     });
+  };
+
+  const clearLegacyHudOverride = () => {
+    if (!snapshot || busy || launching) return;
+    void applyChanges(
+      [{ path: ["overrides", "LARP_HDR_PAPER_WHITE"], value: null }],
+      "Legacy HUD override cleared",
+    );
   };
 
   const applyBuiltinProfileById = async (profileId: string) => {
@@ -922,6 +932,7 @@ export default function App({ bridge = defaultBridge }: AppProps) {
         onZoomReset={appZoom.resetZoom}
         onNavigate={navigate}
         onSearch={() => setSearchOpen(true)}
+        onUpdates={() => setUpdatesOpen(true)}
       />
 
       <div className={`workspace${view === "profiles" ? " workspace--profiles" : ""}`}>
@@ -974,6 +985,7 @@ export default function App({ bridge = defaultBridge }: AppProps) {
           {page && (
             <SettingsPageView
               key={`${page.id}:${focusRequest?.nonce ?? 0}`}
+              bridge={bridge}
               snapshot={snapshot}
               page={page}
               busy={working}
@@ -988,6 +1000,7 @@ export default function App({ bridge = defaultBridge }: AppProps) {
               onChange={updateSetting}
               onRevertSettings={requestRevert}
               onResetHdrOverrides={requestResetHdrOverrides}
+              onClearLegacyHudOverride={clearLegacyHudOverride}
               onRefreshPeak={() => void detectPeak(true)}
             />
           )}
@@ -1015,7 +1028,7 @@ export default function App({ bridge = defaultBridge }: AppProps) {
         onReload={() => void reload()}
       />
 
-      {searchOpen && !confirm && (
+      {searchOpen && !confirm && !updatesOpen && (
         <SearchPalette
           snapshot={snapshot}
           onClose={() => setSearchOpen(false)}
@@ -1030,6 +1043,13 @@ export default function App({ bridge = defaultBridge }: AppProps) {
           confirmLabel={confirm.confirmLabel}
           onConfirm={confirm.onConfirm}
           onCancel={() => setConfirm(null)}
+        />
+      )}
+      {updatesOpen && (
+        <UpdateDialog
+          bridge={bridge}
+          lmbVersion={snapshot.install.version}
+          onClose={() => setUpdatesOpen(false)}
         />
       )}
       {toast && (

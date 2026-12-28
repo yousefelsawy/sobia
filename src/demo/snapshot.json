@@ -1294,7 +1294,7 @@
     {
       "id": "display",
       "title": "Display & HDR",
-      "subtitle": "Screen pacing plus explicit HDR controls. HUD brightness and scene paper white stay separate.",
+      "subtitle": "Screen pacing plus explicit HDR controls for scene paper white, black floor and peak brightness.",
       "icon": "monitor",
       "sections": [
         {
@@ -1325,7 +1325,7 @@
               "id": "hdr.scene-paper-white",
               "path": ["overrides", "LARP_HDR_GAME_NITS"],
               "label": "Scene paper white",
-              "description": "Paper-white target for the rendered scene in nits. Sobia writes LMB's scene startup override separately from HUD paper white, keeping the two values independent. Lower numbers dim the scene's midtones.",
+              "description": "Paper-white target for the rendered scene in nits. Sobia writes LMB's scene startup override; lower numbers dim the scene's midtones. HUD brightness is not controlled here.",
               "kind": "integer",
               "value": 203,
               "baseline": 203,
