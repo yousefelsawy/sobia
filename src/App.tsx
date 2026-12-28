@@ -33,6 +33,7 @@ import { useTheme } from "./theme/useTheme";
 import "./styles/app.css";
 
 const INSTALL_STORAGE_KEY = "sobia.install.v1";
+const DETAIL_STORAGE_KEY = "sobia.detail-level.v1";
 const defaultBridge = getDefaultBridge();
 const IDLE_LAUNCH: LaunchStatus = {
   phase: "idle",
@@ -49,6 +50,7 @@ interface ToastState {
 }
 
 interface ConfirmState {
+  eyebrow?: string;
   title: string;
   message: string;
   confirmLabel: string;
@@ -72,6 +74,14 @@ function rememberInstall(root: string): void {
     window.localStorage.setItem(INSTALL_STORAGE_KEY, root);
   } catch {
     // A missing preference is harmless; the folder picker is still available.
+  }
+}
+
+function loadShowAllSettings(): boolean {
+  try {
+    return window.localStorage.getItem(DETAIL_STORAGE_KEY) === "all";
+  } catch {
+    return false;
   }
 }
 
@@ -115,6 +125,7 @@ function settingIdFromPath(path: string[]): string | null {
 export default function App({ bridge = defaultBridge }: AppProps) {
   const theme = useTheme();
   const appZoom = useAppZoom();
+  const [showAllSettings, setShowAllSettings] = useState(loadShowAllSettings);
   const [reducedMotion, setReducedMotionState] = useState<boolean | null>(() =>
     loadReducedMotion(),
   );
@@ -152,6 +163,11 @@ export default function App({ bridge = defaultBridge }: AppProps) {
     [],
   );
 
+  const rememberProfileFocus = () => {
+    focusAfterBusy.current = document.querySelector<HTMLElement>(".profiles-page .profiles-import");
+    focusFallbackSetting.current = null;
+  };
+
   const setReducedMotion = (value: boolean | null) => {
     setReducedMotionState(value);
     try {
@@ -166,6 +182,14 @@ export default function App({ bridge = defaultBridge }: AppProps) {
     if (reducedMotion === null) delete root.dataset.reducedMotion;
     else root.dataset.reducedMotion = String(reducedMotion);
   }, [reducedMotion]);
+
+  useEffect(() => {
+    try {
+      window.localStorage.setItem(DETAIL_STORAGE_KEY, showAllSettings ? "all" : "essentials");
+    } catch {
+      // The App-level choice still lasts across pages for this session.
+    }
+  }, [showAllSettings]);
 
   useEffect(() => {
     if (busy) return;
@@ -666,12 +690,27 @@ export default function App({ bridge = defaultBridge }: AppProps) {
     if (!snapshot || busy || launching || profileWorking) return;
     const current = snapshot;
     const profile = BUILTIN_PROFILE_DEFINITIONS.find((candidate) => candidate.id === profileId);
+    rememberProfileFocus();
     setBusy(true);
     setProfileWorking(`Applying ${profile?.name ?? "LMB"} profile and saving a backup…`);
     try {
+      // Dialogs can stay open while LMB starts or another writer changes the
+      // file. Pick up the newest revision and read-only state before asking
+      // the backend to apply the confirmed profile.
+      const latest = await bridge.loadSettings(current.install.root);
+      if (!latest.editable || latest.locked) {
+        setSnapshot(latest);
+        notify(
+          "error",
+          latest.locked
+            ? "LMB is running. Close it before applying a profile."
+            : (latest.readOnlyReason ?? "Settings are read-only right now."),
+        );
+        return;
+      }
       const next = await bridge.applyBuiltinProfile({
         root: current.install.root,
-        expectedRevision: current.revision,
+        expectedRevision: latest.revision,
         profileId,
       });
       setSnapshot(next);
@@ -697,6 +736,7 @@ export default function App({ bridge = defaultBridge }: AppProps) {
     const profile = BUILTIN_PROFILE_DEFINITIONS.find((candidate) => candidate.id === profileId);
     if (!profile) return;
     setConfirm({
+      eyebrow: "LMB PROFILE",
       title: `Apply the ${profile.name} profile?`,
       message:
         "This replaces LMB's graphics-quality and raw-block tuning with the selected built-in preset. HDR targets, controls, paths and other personal settings stay as they are. Sobia saves a backup first.",
@@ -711,17 +751,13 @@ export default function App({ bridge = defaultBridge }: AppProps) {
   const exportCurrentProfile = async () => {
     if (!snapshot || busy || launching || profileWorking) return;
     const current = snapshot;
+    rememberProfileFocus();
     setBusy(true);
     setProfileWorking("Preparing a portable profile export…");
     try {
       const destination = await bridge.saveProfileExport(current.install.root);
       if (destination) {
-        notify(
-          "success",
-          bridge.mode === "demo"
-            ? `Preview export would be named ${destination}`
-            : `Profile exported to ${destination}`,
-        );
+        notify("success", `Profile exported to ${destination}`);
       }
     } catch (error) {
       notify("error", errorMessage(error));
@@ -734,12 +770,24 @@ export default function App({ bridge = defaultBridge }: AppProps) {
   const applyImportedProfileContents = async (selection: ProfileFileSelection) => {
     if (!snapshot || busy || launching || profileWorking) return;
     const current = snapshot;
+    rememberProfileFocus();
     setBusy(true);
     setProfileWorking(`Importing ${selection.name} and saving a backup…`);
     try {
+      const latest = await bridge.loadSettings(current.install.root);
+      if (!latest.editable || latest.locked) {
+        setSnapshot(latest);
+        notify(
+          "error",
+          latest.locked
+            ? "LMB is running. Close it before importing a profile."
+            : (latest.readOnlyReason ?? "Settings are read-only right now."),
+        );
+        return;
+      }
       const next = await bridge.applyImportedProfile({
         root: current.install.root,
-        expectedRevision: current.revision,
+        expectedRevision: latest.revision,
         contents: selection.contents,
       });
       setSnapshot(next);
@@ -771,6 +819,7 @@ export default function App({ bridge = defaultBridge }: AppProps) {
       setProfileWorking(null);
       const ignored = selection.strippedKeys.length;
       setConfirm({
+        eyebrow: "IMPORT PROFILE",
         title: `Import “${selection.name}”?`,
         message:
           `This applies ${selection.settingCount} portable setting${selection.settingCount === 1 ? "" : "s"} from the profile file.` +
@@ -877,6 +926,7 @@ export default function App({ bridge = defaultBridge }: AppProps) {
             <ProfilesPage
               snapshot={snapshot}
               disabled={disabled}
+              previewOnly={bridge.profilesReadOnly === true}
               working={profileWorking}
               onApply={requestApplyProfile}
               onImport={() => void importProfile()}
@@ -910,6 +960,8 @@ export default function App({ bridge = defaultBridge }: AppProps) {
               peakError={peakError}
               selectedSettingId={activeSettingId}
               focusRequest={focusRequest}
+              showAllSettings={showAllSettings}
+              onShowAllSettingsChange={setShowAllSettings}
               onInspect={(setting) => setActiveSettingId(setting.id)}
               onChange={updateSetting}
               onRevertSettings={requestRevert}
@@ -950,6 +1002,7 @@ export default function App({ bridge = defaultBridge }: AppProps) {
       )}
       {confirm && (
         <ConfirmDialog
+          eyebrow={confirm.eyebrow}
           title={confirm.title}
           message={confirm.message}
           confirmLabel={confirm.confirmLabel}

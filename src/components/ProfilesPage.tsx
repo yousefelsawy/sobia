@@ -16,6 +16,7 @@ import type { SettingsSnapshot } from "../lib/types";
 interface ProfilesPageProps {
   snapshot: SettingsSnapshot;
   disabled: boolean;
+  previewOnly: boolean;
   working: string | null;
   onApply: (profileId: string) => void;
   onImport: () => void;
@@ -33,6 +34,7 @@ const PROFILE_ICONS = {
 export function ProfilesPage({
   snapshot,
   disabled,
+  previewOnly,
   working,
   onApply,
   onImport,
@@ -47,7 +49,7 @@ export function ProfilesPage({
     !verifiedId && snapshot.baseline.presetId
       ? snapshot.baseline.presetName.replace(" (unverified stamp)", "")
       : null;
-  const locked = disabled || working !== null;
+  const locked = disabled || previewOnly || working !== null;
 
   return (
     <section className="page profiles-page" aria-labelledby="profiles-title">
@@ -191,6 +193,12 @@ export function ProfilesPage({
         <div className="profile-working" role="status" aria-live="polite">
           {working}
         </div>
+      )}
+      {previewOnly && (
+        <p className="profile-readonly" role="note">
+          Profile changes are disabled in this browser preview. Open the Sobia desktop app to apply,
+          export, and import real LMB profiles; the preview uses synthetic settings.
+        </p>
       )}
       {!snapshot.editable && (
         <p className="profile-readonly" role="note">

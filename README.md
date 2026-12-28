@@ -28,7 +28,9 @@ runtime, mods, or third-party brand assets.
 - **Comfortable scale.** Sobia opens at **115% zoom**. The top bar has
   `− / % / +` controls, and `Ctrl` + mouse wheel or `Ctrl` + `+` / `-` / `0`
   adjust and reset zoom like a browser. The setting is remembered. The
-  browser demo mirrors it with CSS zoom and viewport compensation.
+  browser demo mirrors it with CSS zoom, viewport compensation and
+  effective-width layout bands so controls stay visible and clipped edges are
+  avoided at supported zoom levels.
 - **Explained settings.** Graphics, Display & HDR, Controls, HUD & overlay,
   Launch, and Advanced pages group real LMB 0.9.1 controls with plain-language
   descriptions, units, baselines, and application timing.
@@ -38,8 +40,9 @@ runtime, mods, or third-party brand assets.
   header can still be toggled directly, and search always covers every setting.
 - **Real LMB profiles.** The Profiles page offers LMB 0.9.1's five built-in
   presets: PS5 Pro, Xbox Series X, Xbox Series S, Low-Spec 8 GB, and High-End
-  PC. Applying one after confirmation resets only that preset's owned quality
-  and raw-block values, updates the console target and quality fingerprint,
+  PC. Applying one after confirmation resets the preset-owned quality values
+  and the whole `[raw_block]` table (including unrecognised raw keys, matching
+  upstream ownership), updates the console target and quality fingerprint,
   and leaves personal HDR targets, controls, paths and startup overrides alone.
   Writes use the same lock, backup, atomic replace and verification path as
   edits. A missing or stale stamp is shown honestly as a modified profile.
@@ -52,6 +55,9 @@ runtime, mods, or third-party brand assets.
   file can update those when present; exports are not a full `lmb.toml` backup.
   The keyboard and mouse preset list also exposes LMB's genuine `vodka` choice
   again, alongside `default`, `classic` and `custom`.
+  The **synthetic browser preview shows Profiles read-only** — applying,
+  exporting and importing are enabled only in the packaged desktop app, where
+  they use native dialogs and real validation.
 - **Changed, with ownership.** A single view compares the current file with
   the selected preset or factory baseline. Revert one setting, a section, or
   everything after confirmation. The latest saved change also has a one-step
@@ -91,9 +97,9 @@ runtime, mods, or third-party brand assets.
   leaves a visible spotlight ring around the matched row so you never have to
   scan the tab for it.
 
-![Profiles with verified active status and portable modified-profile actions](docs/screenshots/profiles.png)
+![Profiles page with verified active status and preview-only guards in the browser demo](docs/screenshots/profiles.png)
 
-*Profiles in the browser preview; the packaged app uses native save/open dialogs.*
+*Profiles in the browser preview are read-only; the packaged app enables them with native save/open dialogs.*
 
 ![Rounded search field showing cross-page shadow matches](docs/screenshots/search.png)
 
@@ -161,9 +167,9 @@ land through pull requests. Do not run automated tests against a real game
 installation or the real runtime executable.
 
 ```powershell
-npm run check       # types, lint, 44 unit/component tests, build, formatting, notices
-npm run test:e2e    # 3 browser UI checks with screenshots (needs Edge)
-cargo test --workspace  # 40 Rust tests
+npm run check       # types, lint, 46 unit/component tests, build, formatting, notices
+npm run test:e2e    # 4 browser UI checks with screenshots (needs Edge)
+cargo test --workspace  # 41 Rust tests
 npx tauri build --debug --no-bundle
 ```
 

@@ -1,6 +1,7 @@
-use std::fs::File;
-use std::io::Read;
+use std::fs::{File, OpenOptions};
+use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
+use std::time::{SystemTime, UNIX_EPOCH};
 
 use serde::{Deserialize, Serialize};
 use sobia_lmb::{
@@ -268,22 +269,124 @@ async fn save_profile_export(app: AppHandle, root: String) -> Result<Option<Stri
     else {
         return Ok(None);
     };
-    let mut destination = selected.into_path().map_err(|error| {
+    let destination = selected.into_path().map_err(|error| {
         CommandError::new(
             "saveProfileFailed",
             format!("Sobia could not use that save location: {error}"),
         )
     })?;
-    if destination.extension().is_none() {
+    let destination = guarded_export_destination(Path::new(&root), destination)?;
+    write_export_atomically(&destination, export.contents.as_bytes())?;
+    Ok(Some(destination.display().to_string()))
+}
+
+fn guarded_export_destination(root: &Path, selected: PathBuf) -> Result<PathBuf, CommandError> {
+    let appended_extension = selected.extension().is_none();
+    let mut destination = selected;
+    if appended_extension {
         destination.set_extension("toml");
+        if destination.exists() {
+            return Err(CommandError::new(
+                "saveProfileConflict",
+                format!(
+                    "{} already exists. Type the full .toml file name so the save dialog can confirm replacement.",
+                    destination.display()
+                ),
+            ));
+        }
     }
-    std::fs::write(&destination, export.contents.as_bytes()).map_err(|error| {
+    let config = root.join("lmb.toml");
+    let same_file = destination.exists()
+        && config.exists()
+        && match (
+            std::fs::canonicalize(&destination),
+            std::fs::canonicalize(&config),
+        ) {
+            (Ok(destination), Ok(config)) => destination == config,
+            _ => false,
+        };
+    let same_name_in_config_folder = match (destination.parent(), config.parent()) {
+        (Some(destination_parent), Some(config_parent)) => {
+            match (
+                std::fs::canonicalize(destination_parent),
+                std::fs::canonicalize(config_parent),
+            ) {
+                (Ok(destination_parent), Ok(config_parent)) => {
+                    destination_parent == config_parent
+                        && destination
+                            .file_name()
+                            .and_then(|name| name.to_str())
+                            .is_some_and(|name| name.eq_ignore_ascii_case("lmb.toml"))
+                }
+                _ => false,
+            }
+        }
+        _ => false,
+    };
+    if same_file || same_name_in_config_folder {
+        return Err(CommandError::new(
+            "saveProfileConflict",
+            "Sobia never exports over the live lmb.toml settings file. Choose another file name.",
+        ));
+    }
+    Ok(destination)
+}
+
+fn write_export_atomically(destination: &Path, contents: &[u8]) -> Result<(), CommandError> {
+    let parent = destination
+        .parent()
+        .filter(|parent| !parent.as_os_str().is_empty())
+        .unwrap_or_else(|| Path::new("."));
+    let name = destination.file_name().ok_or_else(|| {
         CommandError::new(
             "saveProfileFailed",
-            format!("Sobia could not save the profile: {error}"),
+            "Choose a file name for the profile export.",
         )
     })?;
-    Ok(Some(destination.display().to_string()))
+    let nonce = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map_or(0, |duration| duration.as_nanos());
+    for attempt in 0..8_u32 {
+        let temp = parent.join(format!(
+            ".{}.{}.{nonce}-{attempt}.tmp",
+            name.to_string_lossy(),
+            std::process::id()
+        ));
+        let mut file = match OpenOptions::new().write(true).create_new(true).open(&temp) {
+            Ok(file) => file,
+            Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => continue,
+            Err(error) => {
+                return Err(CommandError::new(
+                    "saveProfileFailed",
+                    format!(
+                        "Sobia could not prepare the export in {}: {error}",
+                        parent.display()
+                    ),
+                ));
+            }
+        };
+        let written = (|| -> std::io::Result<()> {
+            file.write_all(contents)?;
+            file.sync_all()?;
+            drop(file);
+            std::fs::rename(&temp, destination)
+        })();
+        if let Err(error) = written {
+            let _ = std::fs::remove_file(&temp);
+            return Err(CommandError::new(
+                "saveProfileFailed",
+                format!(
+                    "Sobia could not save the profile at {}: {error}",
+                    destination.display()
+                ),
+            ));
+        }
+        return Ok(());
+    }
+    Err(CommandError::new(
+        "saveProfileFailed",
+        "Sobia could not create a temporary export file. Try saving under another name.",
+    ))
 }
 
 #[tauri::command]
@@ -362,6 +465,7 @@ pub fn run() {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::fs;
 
     #[test]
     fn adapter_errors_keep_a_stable_code_and_readable_message() {
@@ -384,5 +488,39 @@ mod tests {
         manager.begin("C:\\fixture").unwrap();
         let error = ensure_not_launching(&manager).unwrap_err();
         assert_eq!(error.code, "launchInProgress");
+    }
+
+    #[test]
+    fn profile_exports_never_overwrite_live_settings_and_replace_atomically() {
+        let directory = tempfile::tempdir().unwrap();
+        let root = directory.path();
+        fs::write(root.join("lmb.toml"), b"live = true\n").unwrap();
+        let error = guarded_export_destination(root, root.join("lmb")).unwrap_err();
+        assert_eq!(error.code, "saveProfileConflict");
+        let error = guarded_export_destination(root, root.join("LMB.TOML")).unwrap_err();
+        assert_eq!(error.code, "saveProfileConflict");
+        assert_eq!(fs::read(root.join("lmb.toml")).unwrap(), b"live = true\n");
+
+        let target = guarded_export_destination(root, root.join("my-tuning")).unwrap();
+        assert_eq!(
+            target.file_name(),
+            Some(std::ffi::OsStr::new("my-tuning.toml"))
+        );
+        write_export_atomically(&target, b"name = 'First'\n").unwrap();
+        assert_eq!(fs::read(&target).unwrap(), b"name = 'First'\n");
+        let error = guarded_export_destination(root, root.join("my-tuning")).unwrap_err();
+        assert_eq!(error.code, "saveProfileConflict");
+
+        let existing = root.join("existing.toml");
+        fs::write(&existing, b"old").unwrap();
+        let confirmed = guarded_export_destination(root, existing.clone()).unwrap();
+        write_export_atomically(&confirmed, b"name = 'Replacement'\n").unwrap();
+        assert_eq!(fs::read(&existing).unwrap(), b"name = 'Replacement'\n");
+        let leftovers: Vec<_> = fs::read_dir(root)
+            .unwrap()
+            .map(|entry| entry.unwrap().file_name())
+            .filter(|name| name.to_string_lossy().ends_with(".tmp"))
+            .collect();
+        assert_eq!(leftovers.len(), 0);
     }
 }

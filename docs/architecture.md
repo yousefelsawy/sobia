@@ -76,7 +76,8 @@ The commands currently exposed are `app_info`, `load_settings`,
 `apply_imported_profile`, `pick_profile_file`, and `save_profile_export`.
 Folder selection and profile file selection use the dialog plugin directly.
 The webview never supplies an export destination: Rust opens the save dialog
-and writes only to the user's chosen path. Profile imports are read and
+and writes only to the user's chosen path, never over the live `lmb.toml`
+and through a temporary file plus atomic replace. Profile imports are read and
 validated in Rust inside the same dialog command (bounded to 2 MiB), so no
 arbitrary path-reading command is exposed; it is then applied with a
 revision precondition. Each
@@ -134,8 +135,10 @@ Current implementation:
 - `apply_builtin_profile` copies upstream preset ownership (quality registry
   and raw-block values), updates `meta.console`, writes LMB's quality stamp,
   and commits through the same lock/backup/atomic/read-back path. Imported
-  profiles use their validated portable entries only and never remove
-  unowned personal fields. `export_profile` uses upstream's portable allowlist
+  profiles overlay their validated portable entries only, preserve
+  `meta.profile`, and never remove unowned personal fields. Built-in raw-table
+  ownership includes unknown keys, matching upstream. `export_profile` uses
+  upstream's portable allowlist
   and strips machine paths; it is neither a full-file backup nor a separate
   named profile library.
 - HDR fallback reporting follows LMB 0.9.1: HUD defaults to 150 nits and scene

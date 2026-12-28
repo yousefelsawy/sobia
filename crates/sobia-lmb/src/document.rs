@@ -64,6 +64,17 @@ impl EditableDocument {
             .is_some()
     }
 
+    /// List the existing keys in a standard table without changing its decor.
+    pub(crate) fn section_keys(&self, section: &str) -> Result<Vec<String>, EditError> {
+        let Some(item) = self.document.as_table().get(section) else {
+            return Ok(Vec::new());
+        };
+        let table = item
+            .as_table()
+            .ok_or_else(|| EditError::NotATable(section.into()))?;
+        Ok(table.iter().map(|(key, _)| key.to_owned()).collect())
+    }
+
     /// Set (or create) `[section] key = value` while retaining unrelated decor.
     pub(crate) fn set(&mut self, section: &str, key: &str, value: &Value) -> Result<(), EditError> {
         let root = self.document.as_table_mut();

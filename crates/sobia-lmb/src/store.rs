@@ -5,7 +5,7 @@ use std::path::{Path, PathBuf};
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use larp_settings_core::presets::{self, BUILTIN_PRESETS, Preset};
-use larp_settings_core::registry::{PresetScope, RAW_BLOCK_REGISTRY, REGISTRY};
+use larp_settings_core::registry::{Kind, PresetScope, RAW_BLOCK_REGISTRY, REGISTRY, Surface};
 use larp_settings_core::toml::{LmbDoc, LmbValue};
 use serde_json::Value;
 use sha2::{Digest, Sha256};
@@ -264,34 +264,60 @@ fn profile_stored_value(field: FieldRef, value: &LmbValue) -> Result<Value, Sobi
     })
 }
 
-fn profile_operations(preset: &Preset) -> Result<Vec<(FieldRef, Option<Value>)>, SobiaError> {
+fn imported_portable_definition(def: &larp_settings_core::registry::SettingDef) -> bool {
+    (def.surface == Surface::Both || def.preset_scope == PresetScope::Quality)
+        && def.kind != Kind::Text
+        && !matches!(def.key, "card_budget" | "profile")
+}
+
+fn profile_operations(
+    preset: &Preset,
+    imported: bool,
+) -> Result<Vec<(FieldRef, Option<Value>)>, SobiaError> {
     let mut operations = Vec::new();
-    for def in REGISTRY
-        .iter()
-        .filter(|def| def.preset_scope == PresetScope::Quality)
-    {
-        if !preset.decides(def.section, def.key) {
+    for def in REGISTRY {
+        let explicit = preset.settings.get(def.section, def.key);
+        if imported {
+            // Imports overlay only the portable entries actually present in
+            // the validated file. That allowlist also covers some personal
+            // display/HDR, controls and HUD settings.
+            if !imported_portable_definition(def) {
+                continue;
+            }
+            let Some(value) = explicit else {
+                continue;
+            };
+            let field = FieldRef::Registry(def);
+            operations.push((field, Some(profile_stored_value(field, value)?)));
+            continue;
+        }
+        if def.preset_scope != PresetScope::Quality || !preset.decides(def.section, def.key) {
             continue;
         }
         let field = FieldRef::Registry(def);
-        let stored = preset
-            .settings
-            .get(def.section, def.key)
+        let stored = explicit
             .map(|value| profile_stored_value(field, value))
             .transpose()?;
         operations.push((field, stored));
     }
     for def in RAW_BLOCK_REGISTRY {
-        if !preset.decides("raw_block", def.key) {
-            continue;
+        let explicit = preset.settings.get("raw_block", def.key);
+        if imported {
+            let Some(value) = explicit else {
+                continue;
+            };
+            let field = FieldRef::Raw(def);
+            operations.push((field, Some(profile_stored_value(field, value)?)));
+        } else {
+            if !preset.decides("raw_block", def.key) {
+                continue;
+            }
+            let field = FieldRef::Raw(def);
+            let stored = explicit
+                .map(|value| profile_stored_value(field, value))
+                .transpose()?;
+            operations.push((field, stored));
         }
-        let field = FieldRef::Raw(def);
-        let stored = preset
-            .settings
-            .get("raw_block", def.key)
-            .map(|value| profile_stored_value(field, value))
-            .transpose()?;
-        operations.push((field, stored));
     }
     Ok(operations)
 }
@@ -307,6 +333,7 @@ fn apply_profile_preset(
     expected_revision: &str,
     preset: &Preset,
     backup_root: &Path,
+    imported: bool,
 ) -> Result<SettingsSnapshot, SobiaError> {
     let install = inspect_install(root);
     if !install.supported {
@@ -334,7 +361,24 @@ fn apply_profile_preset(
             reason: format!("strict TOML parsing failed: {error}"),
         }
     })?;
-    for (field, stored) in profile_operations(preset)? {
+    if !imported
+        && RAW_BLOCK_REGISTRY
+            .iter()
+            .any(|def| preset.decides("raw_block", def.key))
+    {
+        // Upstream owns the whole raw table for built-in presets, including
+        // unrecognised keys. Clearing it first matches that ownership; known
+        // values are then stamped/removed by the operations below.
+        for key in document
+            .section_keys("raw_block")
+            .map_err(|error| document_edit_error(&error))?
+        {
+            document
+                .remove("raw_block", &key)
+                .map_err(|error| document_edit_error(&error))?;
+        }
+    }
+    for (field, stored) in profile_operations(preset, imported)? {
         let [section, key] = field.path();
         if let Some(stored) = stored {
             document
@@ -346,7 +390,7 @@ fn apply_profile_preset(
                 .map_err(|error| document_edit_error(&error))?;
         }
     }
-    if let Some(LmbValue::Str(console)) = preset.settings.get("meta", "console") {
+    if !imported && let Some(LmbValue::Str(console)) = preset.settings.get("meta", "console") {
         document
             .set("meta", "console", &Value::String(console.clone()))
             .map_err(|error| document_edit_error(&error))?;
@@ -361,15 +405,17 @@ fn apply_profile_preset(
             ),
         });
     }
-    let detected = presets::detect_active_preset(&parsed, &BUILTIN_PRESETS[..]);
-    if detected == "Custom" {
-        document
-            .remove("meta", "profile")
-            .map_err(|error| document_edit_error(&error))?;
-    } else {
-        document
-            .set("meta", "profile", &Value::String(detected.to_owned()))
-            .map_err(|error| document_edit_error(&error))?;
+    if !imported {
+        let detected = presets::detect_active_preset(&parsed, &BUILTIN_PRESETS[..]);
+        if detected == "Custom" {
+            document
+                .remove("meta", "profile")
+                .map_err(|error| document_edit_error(&error))?;
+        } else {
+            document
+                .set("meta", "profile", &Value::String(detected.to_owned()))
+                .map_err(|error| document_edit_error(&error))?;
+        }
     }
     document
         .set(
@@ -409,7 +455,7 @@ pub fn apply_builtin_profile(
         .ok_or_else(|| SobiaError::ProfileNotFound {
             profile: profile_id.to_owned(),
         })?;
-    apply_profile_preset(root, expected_revision, preset, backup_root)
+    apply_profile_preset(root, expected_revision, preset, backup_root, false)
 }
 
 pub fn apply_imported_profile(
@@ -426,7 +472,7 @@ pub fn apply_imported_profile(
     let imported = presets::import_preset(contents).map_err(|error| profile_error(&error))?;
     let mut preset = imported.preset;
     preset.name = sanitized_profile_name(&preset.name);
-    apply_profile_preset(root, expected_revision, &preset, backup_root)
+    apply_profile_preset(root, expected_revision, &preset, backup_root, true)
 }
 
 pub fn export_profile(root: &Path) -> Result<ProfileExport, SobiaError> {
