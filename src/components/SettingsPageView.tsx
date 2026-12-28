@@ -29,6 +29,16 @@ function initialCollapsed(
   if (showAll) return new Set();
   const open = new Set<string>();
   if (visible[0]) open.add(visible[0].id);
+  for (const section of visible) {
+    if (
+      section.settings.some(
+        (setting) => setting.id === "graphics.tree_tessellation" && setting.value === true,
+      )
+    ) {
+      // A safety guardrail must be visible without hunting through folded sections.
+      open.add(section.id);
+    }
+  }
   if (focusRequest) {
     const owner = visible.find((section) =>
       section.settings.some((setting) => setting.id === focusRequest.settingId),
@@ -227,7 +237,7 @@ export function SettingsPageView({
         </div>
       )}
 
-      {page.id === "display" && hdrSettings.length === 3 && (
+      {page.id === "display" && hdrSettings.length === 2 && (
         <HdrStudio
           hdr={snapshot.hdr}
           settings={hdrSettings}
@@ -329,7 +339,11 @@ function SectionView({
           </button>
         )}
       </div>
-      {!collapsed && (
+      <div
+        className={`section-body-reveal${collapsed ? " is-collapsed" : ""}`}
+        aria-hidden={collapsed || undefined}
+        inert={collapsed || undefined}
+      >
         <div id={`${titleId}-body`} className="section-body">
           {section.description && <p className="section-description">{section.description}</p>}
           <div className="setting-list">
@@ -346,7 +360,7 @@ function SectionView({
             ))}
           </div>
         </div>
-      )}
+      </div>
     </section>
   );
 }
@@ -377,43 +391,72 @@ function SettingRow({
   const timing = whenLabel(setting);
   const status = describeStatus(setting);
 
+  const warnTreeTessellation =
+    setting.id === "graphics.tree_tessellation" && setting.value === true;
+
   return (
-    <div
-      className={`setting-row${selected ? " is-selected" : ""}${setting.modified ? " is-modified" : ""}${spotlight ? " is-spotlight" : ""}`}
-      data-setting-id={setting.id}
-      onMouseEnter={onInspect}
-      onFocusCapture={onInspect}
-    >
-      <div className="setting-copy">
-        <div className="setting-label-line">
-          <span id={labelId} className="setting-label">
-            {setting.label}
-          </span>
-          {setting.modified && <span className="modified-mark">changed</span>}
-          {timing &&
-            (setting.when === "restart" || setting.when === "nextLaunch") &&
-            setting.id !== "hdr.black-floor" && (
-              <span className="timing-mark" title={timing}>
-                {timing}
-              </span>
-            )}
+    <>
+      <div
+        className={`setting-row${selected ? " is-selected" : ""}${setting.modified ? " is-modified" : ""}${spotlight ? " is-spotlight" : ""}`}
+        data-setting-id={setting.id}
+        onMouseEnter={onInspect}
+        onFocusCapture={onInspect}
+      >
+        <div className="setting-copy">
+          <div className="setting-label-line">
+            <span id={labelId} className="setting-label">
+              {setting.label}
+            </span>
+            <span
+              className={`modified-mark${setting.modified ? " is-shown" : ""}`}
+              aria-hidden={!setting.modified}
+            >
+              changed
+            </span>
+            {timing &&
+              (setting.when === "restart" || setting.when === "nextLaunch") &&
+              setting.id !== "hdr.black-floor" && (
+                <span className="timing-mark" title={timing}>
+                  {timing}
+                </span>
+              )}
+          </div>
+          <p id={descriptionId} className="setting-description">
+            {setting.description}
+          </p>
+          <div className={`setting-status-reveal${status ? " is-open" : ""}`} aria-hidden={!status}>
+            <span className="setting-status">{status ?? "\u00a0"}</span>
+          </div>
         </div>
-        <p id={descriptionId} className="setting-description">
-          {setting.description}
-        </p>
-        {status && <span className="setting-status">{status}</span>}
+        <div className="setting-action">
+          <SettingControl
+            key={setting.id}
+            setting={setting}
+            labelId={labelId}
+            descriptionId={descriptionId}
+            disabled={disabled}
+            onChange={onChange}
+          />
+        </div>
       </div>
-      <div className="setting-action">
-        <SettingControl
-          key={setting.id}
-          setting={setting}
-          labelId={labelId}
-          descriptionId={descriptionId}
-          disabled={disabled}
-          onChange={onChange}
-        />
-      </div>
-    </div>
+      {warnTreeTessellation && (
+        <div className="setting-warning" role="note">
+          <strong>Tree Tessellation is enabled</strong>
+          <p>
+            Tree Tessellation causes severe GPU overhead on foliage and is disabled by default in
+            v0.7.0.
+          </p>
+          <button
+            type="button"
+            className="button button--quiet setting-warning__action"
+            disabled={disabled}
+            onClick={() => onChange(false)}
+          >
+            Disable Tree Tessellation
+          </button>
+        </div>
+      )}
+    </>
   );
 }
 

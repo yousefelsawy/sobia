@@ -30,7 +30,7 @@ interface HdrStudioProps {
   onRefreshPeak: () => void;
 }
 
-const FIELD_IDS = ["hdr.hud-paper-white", "hdr.scene-paper-white", "hdr.black-floor"];
+const FIELD_IDS = ["hdr.scene-paper-white", "hdr.black-floor"];
 
 export function HdrStudio({
   hdr,
@@ -50,7 +50,7 @@ export function HdrStudio({
   const ordered = FIELD_IDS.map((id) => settings.find((setting) => setting.id === id)).filter(
     (setting): setting is SettingView => setting !== undefined,
   );
-  if (ordered.length !== 3) return null;
+  if (ordered.length !== 2) return null;
   const lanes = peakSetting ? [...ordered, peakSetting] : ordered;
 
   return (
@@ -62,10 +62,11 @@ export function HdrStudio({
             <Sparkles size={14} aria-hidden="true" />
             Independent startup luminance
           </div>
-          <h2 id="hdr-studio-title">The HUD shouldn’t drag the scene with it.</h2>
+          <h2 id="hdr-studio-title">Keep scene paper white steady.</h2>
           <p>
-            Pin the HUD, scene, and near-black floor as startup overrides. Peak brightness is
-            captured from your main display and stored as LMB’s highlight target.
+            Pin the scene paper white and near-black floor as startup overrides. Peak brightness is
+            captured from your main display and stored as LMB's highlight target. Sobia does not
+            change HUD brightness.
           </p>
         </div>
         <div
@@ -115,6 +116,24 @@ export function HdrStudio({
           </button>
         )}
       </div>
+      {hdr.hudOverridden && (
+        <div className="hdr-legacy-override" role="note">
+          <p>
+            <strong>Legacy HUD brightness override found.</strong> Sobia no longer manages HUD paper
+            white. An older override is still present in <code>lmb.toml</code>; clearing it lets LMB
+            use its own HUD brightness setting again.
+          </p>
+          <button
+            type="button"
+            className="button button--quiet"
+            disabled={disabled}
+            onClick={onReset}
+          >
+            <RotateCcw size={14} aria-hidden="true" />
+            Clear legacy HUD override
+          </button>
+        </div>
+      )}
     </section>
   );
 }

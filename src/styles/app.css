@@ -4459,3 +4459,229 @@ html body {
     max-width: 100%;
   }
 }
+
+/* --------------------------------------------------------------------------
+   Motion polish: folds, changing rows, transient saves and action icons
+   -------------------------------------------------------------------------- */
+
+.section-body-reveal {
+  display: grid;
+  grid-template-rows: 1fr;
+  opacity: 1;
+  visibility: visible;
+  transition:
+    grid-template-rows 280ms var(--ease-out),
+    opacity 200ms ease,
+    visibility 0s linear 0s;
+}
+
+.section-body-reveal > .section-body {
+  min-height: 0;
+  overflow: hidden;
+}
+
+.section-body-reveal.is-collapsed {
+  grid-template-rows: 0fr;
+  opacity: 0;
+  visibility: hidden;
+  transition:
+    grid-template-rows 220ms var(--ease-out),
+    opacity 130ms ease,
+    visibility 0s linear 220ms;
+}
+
+.modified-mark {
+  display: inline-flex;
+  align-items: center;
+  max-width: 0;
+  margin-right: -7px;
+  margin-left: -7px;
+  padding: 0;
+  overflow: hidden;
+  opacity: 0;
+  white-space: nowrap;
+  transform: translateY(2px) scale(0.96);
+  transition:
+    max-width 240ms var(--ease-out),
+    margin 240ms var(--ease-out),
+    padding 240ms var(--ease-out),
+    opacity 160ms ease,
+    transform 240ms var(--ease-out);
+}
+
+.modified-mark.is-shown {
+  max-width: 80px;
+  margin-right: 0;
+  margin-left: 0;
+  padding: 2px 6px;
+  opacity: 1;
+  transform: none;
+}
+
+.setting-status-reveal {
+  display: grid;
+  grid-template-rows: 0fr;
+  opacity: 0;
+  transition:
+    grid-template-rows 260ms var(--ease-out),
+    opacity 170ms ease;
+}
+
+.setting-status-reveal > .setting-status {
+  display: block;
+  min-height: 0;
+  margin-top: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  transition: margin-top 260ms var(--ease-out);
+}
+
+.setting-status-reveal.is-open {
+  grid-template-rows: 1fr;
+  opacity: 1;
+}
+
+.setting-status-reveal.is-open > .setting-status {
+  margin-top: 4px;
+}
+
+.section-changed,
+.section-reset {
+  animation: badge-enter 200ms var(--ease-out) both;
+}
+
+@keyframes badge-enter {
+  from {
+    opacity: 0;
+    transform: translateY(-2px) scale(0.96);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+/* Saving disables interactions briefly; it must not dim the whole studio. */
+.app-shell.is-writing .field:disabled,
+.app-shell.is-writing .switch:disabled,
+.app-shell.is-writing .stepper:disabled,
+.app-shell.is-writing .button:disabled {
+  cursor: progress;
+  opacity: 1;
+}
+
+.app-shell.is-writing .play-button:disabled {
+  cursor: progress;
+  background: var(--color-accent);
+  box-shadow: 0 10px 28px color-mix(in srgb, var(--color-accent) 21%, transparent);
+  opacity: 1;
+}
+
+.play-button__icon {
+  flex-shrink: 0;
+  shape-rendering: geometricPrecision;
+}
+
+.play-button__meta {
+  font-size: 9px;
+  letter-spacing: 0.01em;
+  opacity: 0.78;
+}
+
+.button svg,
+.playbar__reload svg,
+.text-button svg {
+  flex-shrink: 0;
+}
+
+/* Mirrors LMB's pre-launch guardrail for tree tessellation. */
+.setting-warning {
+  margin: 0 9px 10px;
+  padding: 13px 16px 15px;
+  color: var(--color-text);
+  background: color-mix(in srgb, var(--color-warning) 8%, var(--color-surface));
+  border: 1px solid color-mix(in srgb, var(--color-warning) 52%, var(--color-border));
+  border-radius: 13px;
+  animation: warning-enter 220ms var(--ease-out) both;
+}
+
+.setting-warning strong {
+  display: block;
+  margin-bottom: 5px;
+  color: var(--color-warning);
+  font-size: 13px;
+  font-weight: 720;
+  letter-spacing: -0.01em;
+}
+
+.setting-warning p {
+  margin: 0;
+  color: var(--color-text-secondary);
+  font-size: 12px;
+  line-height: 1.55;
+}
+
+.setting-warning__action {
+  min-height: 35px;
+  padding: 0 14px;
+  margin-top: 12px;
+  color: var(--color-text);
+  background: color-mix(in srgb, var(--color-canvas) 55%, var(--color-raised));
+  border: 1px solid color-mix(in srgb, var(--color-warning) 28%, var(--color-border-strong));
+  border-radius: 10px;
+  font-size: 12px;
+  font-weight: 640;
+}
+
+.setting-warning__action:hover:not(:disabled) {
+  background: var(--color-hover);
+  border-color: var(--color-warning);
+  transform: none;
+}
+
+.hdr-legacy-override {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  padding: 11px 14px;
+  margin-top: 12px;
+  color: var(--color-text-secondary);
+  font-size: 11.5px;
+  line-height: 1.55;
+  background: color-mix(in srgb, var(--color-warning) 7%, var(--color-surface));
+  border: 1px solid color-mix(in srgb, var(--color-warning) 36%, var(--color-border));
+  border-radius: 12px;
+}
+
+.hdr-legacy-override p {
+  margin: 0;
+}
+
+.hdr-legacy-override strong {
+  color: var(--color-warning);
+  font-weight: 700;
+}
+
+.hdr-legacy-override code {
+  color: var(--color-text);
+  font-family: var(--font-mono);
+  font-size: 0.92em;
+}
+
+.hdr-legacy-override .button {
+  flex-shrink: 0;
+  min-height: 34px;
+  font-size: 11.5px;
+}
+
+@keyframes warning-enter {
+  from {
+    opacity: 0;
+    transform: translateY(-4px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}

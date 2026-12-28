@@ -16,7 +16,7 @@ import { WelcomeScreen } from "./components/WelcomeScreen";
 import { errorCode, errorMessage, getDefaultBridge, type Bridge } from "./lib/bridge";
 import { BUILTIN_PROFILE_DEFINITIONS } from "./lib/profiles";
 import { useAppZoom } from "./lib/useAppZoom";
-import { settingByPath } from "./lib/types";
+import { settingByPath, withoutHudBrightnessControl } from "./lib/types";
 import type {
   HdrDisplayInfo,
   JsonValue,
@@ -131,13 +131,18 @@ export default function App({ bridge = defaultBridge }: AppProps) {
   );
   const [bootStatus, setBootStatus] = useState<"booting" | "welcome" | "ready">("booting");
   const [welcomeError, setWelcomeError] = useState<string | null>(null);
-  const [snapshot, setSnapshot] = useState<SettingsSnapshot | null>(null);
+  const [rawSnapshot, setSnapshot] = useState<SettingsSnapshot | null>(null);
+  const snapshot = useMemo(
+    () => (rawSnapshot ? withoutHudBrightnessControl(rawSnapshot) : null),
+    [rawSnapshot],
+  );
   const [view, setView] = useState<ViewId>("overview");
   const [activeSettingId, setActiveSettingId] = useState<string | null>(null);
   const [focusRequest, setFocusRequest] = useState<FocusRequest | null>(null);
   const [busy, setBusy] = useState(false);
   const [searchOpen, setSearchOpen] = useState(false);
   const [toast, setToast] = useState<ToastState | null>(null);
+  const [toastHovered, setToastHovered] = useState(false);
   const [confirm, setConfirm] = useState<ConfirmState | null>(null);
   const [launch, setLaunch] = useState<LaunchStatus>(IDLE_LAUNCH);
   const [launchStarting, setLaunchStarting] = useState(false);
@@ -159,6 +164,7 @@ export default function App({ bridge = defaultBridge }: AppProps) {
     (tone: ToastState["tone"], message: string, undo?: SettingChange[]) => {
       toastCounter.current += 1;
       setToast({ id: toastCounter.current, tone, message, undo });
+      setToastHovered(false);
     },
     [],
   );
@@ -310,14 +316,14 @@ export default function App({ bridge = defaultBridge }: AppProps) {
   }, [bridge]);
 
   useEffect(() => {
-    // An undoable confirmation waits until it is used or dismissed instead of
-    // racing keyboard and screen-reader users against a short timer.
-    if (!toast || (toast.undo?.length ?? 0) > 0) return;
+    // Saved confirmations clear themselves, including Undo toasts. Hover or
+    // keyboard focus pauses the timer so Undo is never yanked away mid-use.
+    if (!toast || toastHovered) return;
     const id = window.setTimeout(() => {
       setToast((current) => (current?.id === toast.id ? null : current));
     }, 6500);
     return () => window.clearTimeout(id);
-  }, [toast]);
+  }, [toast, toastHovered]);
 
   useEffect(() => {
     if (bootStatus !== "ready" || confirm) return;
@@ -903,7 +909,7 @@ export default function App({ bridge = defaultBridge }: AppProps) {
   };
 
   return (
-    <div className="app-shell">
+    <div className={`app-shell${busy && !launching ? " is-writing" : ""}`}>
       <TopBar
         pages={snapshot.pages}
         view={view}
@@ -1031,6 +1037,7 @@ export default function App({ bridge = defaultBridge }: AppProps) {
           toast={toast}
           onDismiss={() => setToast(null)}
           onUndo={toast.undo?.length && !disabled ? undoLast : undefined}
+          onInteractionChange={setToastHovered}
         />
       )}
     </div>
@@ -1061,10 +1068,12 @@ function Toast({
   toast,
   onDismiss,
   onUndo,
+  onInteractionChange,
 }: {
   toast: ToastState;
   onDismiss: () => void;
   onUndo?: () => void;
+  onInteractionChange: (active: boolean) => void;
 }) {
   const Icon =
     toast.tone === "success" ? CheckCircle2 : toast.tone === "error" ? CircleAlert : Info;
@@ -1072,6 +1081,19 @@ function Toast({
     <div
       className={`toast toast--${toast.tone}`}
       role={toast.tone === "error" ? "alert" : "status"}
+      onMouseEnter={() => onInteractionChange(true)}
+      onMouseLeave={(event) => {
+        if (!event.currentTarget.contains(document.activeElement)) onInteractionChange(false);
+      }}
+      onFocusCapture={() => onInteractionChange(true)}
+      onBlur={(event) => {
+        if (
+          !event.currentTarget.contains(event.relatedTarget as Node | null) &&
+          !event.currentTarget.matches(":hover")
+        ) {
+          onInteractionChange(false);
+        }
+      }}
     >
       <Icon size={17} aria-hidden="true" />
       <span className="toast__message">{toast.message}</span>

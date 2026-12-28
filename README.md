@@ -38,6 +38,17 @@ runtime, mods, or third-party brand assets.
   section first and tuck specialist sections below with changed counts still
   visible. **Show all** expands every section and is remembered. Any section
   header can still be toggled directly, and search always covers every setting.
+- **Calm, physical feedback.** Accordion sections fold and unfold with an eased
+  height transition instead of snapping. When a setting becomes changed, its
+  badge and baseline line unfold smoothly rather than pushing the list down in
+  one jump. Saves disable controls without dimming the whole studio, saved
+  confirmations dismiss themselves after a few seconds (hover or focus pauses
+  them so Undo remains reachable), and the filled Play glyph is crisp at
+  fractional zoom with clearer secondary action icons.
+- **Safety warnings where they matter.** Enabling Tree Tessellation shows
+  LMB's own foliage/GPU-overhead warning inline, keeps that section visible,
+  and offers a one-click **Disable Tree Tessellation** action. Disabling it is
+  an ordinary reversible write with the same backup and timed Undo feedback.
 - **Real LMB profiles.** The Profiles page offers LMB 0.9.1's five built-in
   presets: PS5 Pro, Xbox Series X, Xbox Series S, Low-Spec 8 GB, and High-End
   PC. Applying one after confirmation resets the preset-owned quality values
@@ -62,12 +73,14 @@ runtime, mods, or third-party brand assets.
   the selected preset or factory baseline. Revert one setting, a section, or
   everything after confirmation. The latest saved change also has a one-step
   **Undo** in its confirmation toast.
-- **Independent HDR startup controls.** HUD paper white, scene paper white,
-  and near-black floor cleanup can be pinned as explicit startup targets. The
-  starting profile uses **HUD 120 nits, scene 203 nits, floor 0**. Without
-  overrides, LMB 0.9.1 falls back to HUD 150 nits and scene 203 nits; a
-  coupled `display.hdr_paper_white` value supplies both instead. Changing HUD
-  luminance never edits the other targets.
+- **HDR scene and floor controls, without HUD-brightness overrides.** Sobia
+  exposes LMB's HDR tone-mapping and peak target, scene paper-white startup
+  override, and near-black floor cleanup. It deliberately does **not** offer
+  Sobia's former HUD paper-white override: testing showed it did not reliably
+  lower HUD brightness on real hardware, so that control was removed. An older
+  stored `LARP_HDR_PAPER_WHITE` override is preserved until the HDR studio's
+  **Clear legacy HUD override** action removes it. LMB's own HUD brightness
+  settings remain authoritative.
 - **Peak brightness from the main display.** The HDR studio also shows LMB's
   HDR peak-brightness target. While Windows HDR is active, Sobia reads the
   primary display's peak from Windows and captures it into
@@ -167,8 +180,8 @@ land through pull requests. Do not run automated tests against a real game
 installation or the real runtime executable.
 
 ```powershell
-npm run check       # types, lint, 46 unit/component tests, build, formatting, notices
-npm run test:e2e    # 4 browser UI checks with screenshots (needs Edge)
+npm run check       # types, lint, 49 unit/component tests, build, formatting, notices
+npm run test:e2e    # 5 browser UI checks with screenshots (needs Edge)
 cargo test --workspace  # 41 Rust tests
 npx tauri build --debug --no-bundle
 ```

@@ -1,4 +1,12 @@
-import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import {
+  act,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+  waitForElementToBeRemoved,
+  within,
+} from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it } from "vitest";
 
@@ -73,14 +81,16 @@ describe("Sobia settings studio", () => {
     Object.defineProperty(window, "innerWidth", { configurable: true, value: 1440 });
   });
 
-  it("opens on a readable overview with the demo install and HDR split", async () => {
+  it("opens on a readable overview with the demo install and HDR scene summary", async () => {
     await openApp();
     expect(screen.getAllByText("LMB 0.9.1").length).toBeGreaterThan(0);
-    expect(screen.getByRole("button", { name: "16 changed settings" })).toBeVisible();
-    expect(screen.getAllByText("120").length).toBeGreaterThan(0);
+    expect(screen.getByRole("button", { name: "15 changed settings" })).toBeVisible();
     expect(screen.getAllByText("203").length).toBeGreaterThan(0);
     expect(screen.getAllByText("0.000").length).toBeGreaterThan(0);
     expect(screen.getByRole("button", { name: "Play via LMB" })).toBeDisabled();
+    const playIcon = screen.getByRole("button", { name: "Play via LMB" }).querySelector("svg");
+    expect(playIcon).toHaveAttribute("fill", "currentColor");
+    expect(playIcon).toHaveAttribute("stroke-width", "0");
     for (const name of [
       "Graphics",
       "Display & HDR",
@@ -93,33 +103,35 @@ describe("Sobia settings studio", () => {
     }
   });
 
-  it("edits HUD luminance without changing the scene or black floor", async () => {
+  it("edits scene paper white without touching the floor or showing a HUD brightness control", async () => {
     const user = userEvent.setup();
     render(<App bridge={bridge} />);
     await screen.findByText(/Tune the picture/);
     await user.click(within(settingsNav()).getByRole("button", { name: "Display & HDR" }));
 
-    expect(await screen.findByText(/shouldn’t drag the scene with it/)).toBeVisible();
-    const hud = screen.getByRole("spinbutton", { name: "HUD paper white" });
-    expect(hud).toHaveValue(120);
-    await user.clear(hud);
-    await user.type(hud, "135");
+    expect(
+      await screen.findByRole("heading", { name: "Keep scene paper white steady." }),
+    ).toBeVisible();
+    expect(screen.queryByRole("spinbutton", { name: /HUD paper white/i })).not.toBeInTheDocument();
+    const scene = screen.getByRole("spinbutton", { name: "Scene paper white" });
+    expect(scene).toHaveValue(203);
+    await user.clear(scene);
+    await user.type(scene, "215");
     await user.tab();
 
     await waitFor(
       () => {
-        expect(screen.getByRole("spinbutton", { name: "HUD paper white" })).toHaveValue(135);
+        expect(screen.getByRole("spinbutton", { name: "Scene paper white" })).toHaveValue(215);
       },
       { timeout: 3000 },
     );
-    expect(screen.getByRole("spinbutton", { name: "Scene paper white" })).toHaveValue(203);
+    expect(screen.getByRole("spinbutton", { name: "HDR peak brightness" })).toHaveValue(1532);
     expect(screen.getByRole("spinbutton", { name: "Black floor" })).toHaveValue(0);
-    await waitFor(() => expect(screen.getByText("Saved · HUD paper white")).toBeVisible());
+    await waitFor(() => expect(screen.getByText("Saved · Scene paper white")).toBeVisible());
 
     await user.click(screen.getByRole("button", { name: "16 changed settings" }));
-    expect(await screen.findByText("HUD paper white")).toBeVisible();
-    expect(screen.getByText("135 nits")).toBeVisible();
-    expect(screen.getByText("150 nits")).toBeVisible();
+    expect(await screen.findByText("Scene paper white")).toBeVisible();
+    expect(screen.getByText("215 nits")).toBeVisible();
   });
 
   it("keeps focus in a numeric control after Enter and cancels Escape edits", async () => {
@@ -127,40 +139,39 @@ describe("Sobia settings studio", () => {
     render(<App bridge={bridge} />);
     await screen.findByText(/Tune the picture/);
     await user.click(within(settingsNav()).getByRole("button", { name: "Display & HDR" }));
-    const hud = await screen.findByRole("spinbutton", { name: "HUD paper white" });
-    await user.clear(hud);
-    await user.type(hud, "136");
+    const scene = await screen.findByRole("spinbutton", { name: "Scene paper white" });
+    await user.clear(scene);
+    await user.type(scene, "216");
     await user.keyboard("{Enter}");
 
-    await waitFor(() => expect(hud).toHaveValue(136), { timeout: 3000 });
-    await waitFor(() => expect(hud).toHaveFocus());
-    await waitFor(() => expect(screen.getByText("Saved · HUD paper white")).toBeVisible());
+    await waitFor(() => expect(scene).toHaveValue(216), { timeout: 3000 });
+    await waitFor(() => expect(scene).toHaveFocus());
+    await waitFor(() => expect(screen.getByText("Saved · Scene paper white")).toBeVisible());
 
-    await user.clear(hud);
-    await user.type(hud, "999");
+    await user.clear(scene);
+    await user.type(scene, "999");
     await user.keyboard("{Escape}");
-    expect(hud).toHaveValue(136);
-    expect(hud).not.toHaveAttribute("aria-invalid");
+    expect(scene).toHaveValue(216);
+    expect(scene).not.toHaveAttribute("aria-invalid");
   });
 
   it("shows all changes under one baseline and reverts a setting through confirmation", async () => {
     const user = userEvent.setup();
     await openApp();
-    await user.click(screen.getByRole("button", { name: "16 changed settings" }));
+    await user.click(screen.getByRole("button", { name: "15 changed settings" }));
 
     expect(
       screen.getByRole("heading", { name: /What’s different from the baseline/ }),
     ).toBeVisible();
     expect(screen.getAllByText("PS5 Pro preset + LMB 0.9.1 defaults").length).toBeGreaterThan(0);
-    expect(screen.getByText("HUD paper white")).toBeVisible();
-    expect(screen.getByText("120 nits")).toBeVisible();
+    expect(screen.getByText("Upscaling quality")).toBeVisible();
 
     await user.click(screen.getByRole("button", { name: "Revert Upscaling quality to baseline" }));
     expect(screen.getByRole("alertdialog")).toBeVisible();
     await user.click(screen.getByRole("button", { name: "Revert setting" }));
 
     await waitFor(() =>
-      expect(screen.getByRole("button", { name: "15 changed settings" })).toBeVisible(),
+      expect(screen.getByRole("button", { name: "14 changed settings" })).toBeVisible(),
     );
     expect(
       within(screen.getByRole("main")).queryByText("Upscaling quality"),
@@ -177,34 +188,34 @@ describe("Sobia settings studio", () => {
     await user.type(input, "hud");
     expect(within(dialog).getByRole("searchbox")).toBe(input);
     await user.clear(input);
-    await user.type(input, "hud paper white");
-    const result = await within(dialog).findByRole("option", { name: /HUD paper white/ });
+    await user.type(input, "scene paper white");
+    const result = await within(dialog).findByRole("option", { name: /Scene paper white/ });
     await user.click(result);
 
     expect(screen.queryByRole("dialog", { name: "Search settings" })).not.toBeInTheDocument();
     expect(screen.getByRole("heading", { name: "Display & HDR", level: 1 })).toBeVisible();
     expect(
       screen.getByRole("complementary", { name: "Selected setting details" }),
-    ).toHaveTextContent("HUD paper white");
+    ).toHaveTextContent("Scene paper white");
     await waitFor(() =>
-      expect(screen.getByRole("spinbutton", { name: "HUD paper white" })).toHaveFocus(),
+      expect(screen.getByRole("spinbutton", { name: "Scene paper white" })).toHaveFocus(),
     );
     expect(
       screen
-        .getByRole("spinbutton", { name: "HUD paper white" })
-        .closest('[data-setting-id="hdr.hud-paper-white"]'),
+        .getByRole("spinbutton", { name: "Scene paper white" })
+        .closest('[data-setting-id="hdr.scene-paper-white"]'),
     ).toHaveClass("is-spotlight");
 
     // Editing another setting refreshes the snapshot; the earlier search
     // request must not replay and steal focus from the active control.
-    const scene = screen.getByRole("spinbutton", { name: "Scene paper white" });
-    await user.clear(scene);
-    await user.type(scene, "204");
+    const floor = screen.getByRole("spinbutton", { name: "Black floor" });
+    await user.clear(floor);
+    await user.type(floor, "0.1");
     await user.keyboard("{Enter}");
-    await waitFor(() => expect(scene).toHaveValue(204), { timeout: 3000 });
+    await waitFor(() => expect(floor).toHaveValue(0.1), { timeout: 3000 });
     await new Promise((resolve) => window.setTimeout(resolve, 180));
-    expect(scene).toHaveFocus();
-    expect(screen.getByRole("spinbutton", { name: "HUD paper white" })).not.toHaveFocus();
+    expect(floor).toHaveFocus();
+    expect(screen.getByRole("spinbutton", { name: "Scene paper white" })).not.toHaveFocus();
   });
 
   it("traps search focus, closes from anywhere with Escape, and restores the opener", async () => {
@@ -231,7 +242,7 @@ describe("Sobia settings studio", () => {
   it("confines confirmation focus, blocks search underneath, and restores the revert button", async () => {
     const user = userEvent.setup();
     await openApp();
-    await user.click(screen.getByRole("button", { name: "16 changed settings" }));
+    await user.click(screen.getByRole("button", { name: "15 changed settings" }));
     const revert = screen.getByRole("button", { name: "Revert Upscaling quality to baseline" });
     await user.click(revert);
     const dialog = await screen.findByRole("alertdialog");
@@ -381,5 +392,82 @@ describe("Sobia settings studio", () => {
         (toggle) => toggle.getAttribute("aria-expanded") === "true",
       ),
     ).toBe(true);
+  });
+
+  it("warns about Tree Tessellation like LMB and disables it in one click", async () => {
+    const user = userEvent.setup();
+    await openApp();
+    await user.keyboard("{Control>}k{/Control}");
+    const search = await screen.findByRole("searchbox", { name: "Search settings" });
+    await user.type(search, "tree tessellation");
+    await user.click(await screen.findByRole("option", { name: /Tree tessellation/ }));
+
+    const toggle = await screen.findByRole("switch", { name: "Tree tessellation" });
+    expect(toggle).toHaveAttribute("aria-checked", "false");
+    expect(screen.queryByText("Tree Tessellation is enabled")).not.toBeInTheDocument();
+    await user.click(toggle);
+
+    expect(await screen.findByText("Tree Tessellation is enabled")).toBeVisible();
+    expect(
+      screen.getByText(
+        /causes severe GPU overhead on foliage and is disabled by default in v0\.7\.0/,
+      ),
+    ).toBeVisible();
+    await user.click(screen.getByRole("button", { name: "Disable Tree Tessellation" }));
+    await waitFor(() =>
+      expect(screen.queryByText("Tree Tessellation is enabled")).not.toBeInTheDocument(),
+    );
+    expect(await screen.findByRole("switch", { name: "Tree tessellation" })).toHaveAttribute(
+      "aria-checked",
+      "false",
+    );
+  });
+
+  it("auto-dismisses saved feedback even when it offers Undo", async () => {
+    const user = userEvent.setup();
+    await openApp();
+    await user.click(within(settingsNav()).getByRole("button", { name: "Display & HDR" }));
+    const scene = await screen.findByRole("spinbutton", { name: "Scene paper white" });
+    await user.clear(scene);
+    await user.type(scene, "215");
+    await user.tab();
+    expect(await screen.findByText(/Saved · Scene paper white/)).toBeVisible();
+    expect(screen.getByRole("button", { name: "Undo" })).toBeVisible();
+    await waitForElementToBeRemoved(() => screen.queryByText(/Saved · Scene paper white/), {
+      timeout: 8500,
+    });
+    expect(screen.queryByRole("button", { name: "Undo" })).not.toBeInTheDocument();
+  }, 14000);
+
+  it("keeps controls visually steady while a save is in flight", async () => {
+    let release!: () => void;
+    const gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const slowBridge: Bridge = {
+      ...bridge,
+      async applySettings(request) {
+        await gate;
+        return bridge.applySettings(request);
+      },
+    };
+    const user = userEvent.setup();
+    render(<App bridge={slowBridge} />);
+    await screen.findByText(/Tune the picture/);
+    await user.click(within(settingsNav()).getByRole("button", { name: "Display & HDR" }));
+    const scene = await screen.findByRole("spinbutton", { name: "Scene paper white" });
+    await user.clear(scene);
+    await user.type(scene, "215");
+    await user.tab();
+
+    await waitFor(() => expect(document.querySelector(".app-shell")).toHaveClass("is-writing"));
+    expect(scene).toBeDisabled();
+    expect(screen.getByRole("button", { name: /Play via LMB/ })).toBeDisabled();
+    await act(async () => {
+      release();
+    });
+    await waitFor(() => expect(document.querySelector(".app-shell")).not.toHaveClass("is-writing"));
+    await waitFor(() => expect(scene).toBeEnabled());
+    expect(scene).toHaveValue(215);
   });
 });
