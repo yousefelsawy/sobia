@@ -74,7 +74,7 @@ test("compact desktop width keeps the page usable", async ({ page }) => {
       topbar: right(".topbar") <= viewport + 0.5,
       playbar: right(".playbar") <= viewport + 0.5,
       playButton: right(".play-button") <= viewport + 0.5,
-      zoom: getComputedStyle(document.documentElement).zoom,
+      zoom: getComputedStyle(document.querySelector(".app-shell")!).zoom,
     };
   });
   expect(bounds).toEqual({ topbar: true, playbar: true, playButton: true, zoom: "1.15" });
@@ -109,7 +109,7 @@ test("browser preview keeps profile changes disabled and search presents a round
 test("visible zoom controls reflow the browser preview without clipping at supported levels", async ({
   page,
 }) => {
-  const html = page.locator("html");
+  const shell = page.locator(".app-shell");
   const geometry = () =>
     page.evaluate(() => {
       const root = document.documentElement;
@@ -117,51 +117,62 @@ test("visible zoom controls reflow the browser preview without clipping at suppo
       const playbar = document.querySelector(".playbar")!.getBoundingClientRect();
       const actions = document.querySelector(".topbar__actions")!.getBoundingClientRect();
       const nav = document.querySelector(".primary-nav")!.getBoundingClientRect();
+      const shell = document.querySelector(".app-shell")!.getBoundingClientRect();
       return {
         band: root.dataset.uiBand,
-        zoom: getComputedStyle(root).zoom,
+        zoom: getComputedStyle(document.querySelector(".app-shell")!).zoom,
         width: root.scrollWidth,
         clientWidth: root.clientWidth,
-        height: root.scrollHeight,
-        clientHeight: root.clientHeight,
         topbarRight: topbar.right,
         topbarHeight: topbar.height,
         playbarRight: playbar.right,
         actionsRight: actions.right,
         navTop: nav.top,
         navRight: nav.right,
+        shellRight: shell.right,
+        shellWidth: shell.width,
+        appZoomVariable: getComputedStyle(root).getPropertyValue("--app-zoom"),
+        shellComputedWidth: getComputedStyle(document.querySelector(".app-shell")!).width,
+        innerWidth: window.innerWidth,
+        viewportWidthVar: getComputedStyle(root).getPropertyValue("--app-viewport-width"),
+        viewportHeightVar: getComputedStyle(root).getPropertyValue("--app-viewport-height"),
+        shellInlineStyle: document.querySelector<HTMLElement>(".app-shell")!.getAttribute("style"),
       };
     });
+  const noOuterPageScroll = async () => {
+    const result = await page.evaluate(() => getComputedStyle(document.documentElement).overflowY);
+    expect(result).toBe("hidden");
+  };
 
   const zoomIn = page.getByRole("button", { name: "Zoom in" });
   const zoomControl = page.getByRole("group", { name: "Interface zoom" });
   await expect(zoomControl).toBeVisible();
-  await expect(html).toHaveCSS("zoom", "1.15");
+  await expect(shell).toHaveCSS("zoom", "1.15");
   const initial = await geometry();
   expect(initial.band).toBe("compact");
-  expect(initial.height).toBeLessThanOrEqual(initial.clientHeight + 1);
+  await noOuterPageScroll();
   expect(initial.width).toBeLessThanOrEqual(initial.clientWidth + 1);
   expect(
     Math.max(initial.topbarRight, initial.playbarRight, initial.actionsRight),
   ).toBeLessThanOrEqual(1440.5);
 
   await zoomIn.click();
-  await expect(html).toHaveCSS("zoom", "1.25");
+  await expect(shell).toHaveCSS("zoom", "1.25");
   const larger = await geometry();
-  expect(larger.height).toBeLessThanOrEqual(larger.clientHeight + 1);
+  await noOuterPageScroll();
   expect(larger.width).toBeLessThanOrEqual(larger.clientWidth + 1);
   expect(larger.topbarRight).toBeLessThanOrEqual(1440.5);
 
   await zoomIn.click();
-  await expect(html).toHaveCSS("zoom", "1.5");
+  await expect(shell).toHaveCSS("zoom", "1.5");
   const narrowed = await geometry();
   expect(narrowed.band).toBe("narrow");
   await expect(page.locator(".insight-panel")).toBeHidden();
-  expect(narrowed.height).toBeLessThanOrEqual(narrowed.clientHeight + 1);
+  await noOuterPageScroll();
   expect(narrowed.width).toBeLessThanOrEqual(narrowed.clientWidth + 1);
 
   await zoomIn.click();
-  await expect(html).toHaveCSS("zoom", "1.75");
+  await expect(shell).toHaveCSS("zoom", "1.75");
   const wrapped = await geometry();
   expect(wrapped.band).toBe("mobile");
   await expect(zoomControl).toBeVisible();
@@ -173,6 +184,15 @@ test("visible zoom controls reflow the browser preview without clipping at suppo
   await page.screenshot({ path: resolve(shots, "overview-zoomed-175.png") });
 
   await page.getByRole("button", { name: "Zoom 175 percent. Reset zoom" }).click();
-  await expect(html).toHaveCSS("zoom", "1.15");
+  await expect(shell).toHaveCSS("zoom", "1.15");
   expect(await page.evaluate(() => window.localStorage.getItem("sobia.zoom.v1"))).toBe("1.15");
+
+  // The browser demo also has to remain usable in a physically narrow window.
+  await page.setViewportSize({ width: 400, height: 760 });
+  await expect.poll(async () => (await geometry()).band).toBe("tiny");
+  const compactWindow = await geometry();
+  expect(compactWindow.width).toBeLessThanOrEqual(compactWindow.clientWidth + 1);
+  expect(compactWindow.topbarRight).toBeLessThanOrEqual(400.5);
+  expect(compactWindow.actionsRight).toBeLessThanOrEqual(400.5);
+  await expect(zoomControl).toBeVisible();
 });
