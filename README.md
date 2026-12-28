@@ -9,10 +9,12 @@ what differs from the selected baseline, and launches the game through LMB's
 own official headless path. It is not an LMB fork and does not ship a game,
 runtime, mods, or third-party brand assets.
 
-> **Status:** 0.1 development preview, built with Tauri 2, React, TypeScript,
-> and Rust. The verified contract is LMB 0.9.1 on Windows x64. Signed
-> installers and release artifacts are not published yet; build from source
-> below to try it.
+> **Status:** Sobia 0.1.0, the first public release, built with Tauri 2, React,
+> TypeScript, and Rust. The tested contract is **LMB 0.9.1 on Windows x64**.
+> Download the Windows installer from the [v0.1.0 release](https://github.com/yousefelsawy/sobia/releases/tag/v0.1.0).
+> The update manifest is Ed25519-signed; the installer itself is **not
+> Authenticode code-signed**, so Windows SmartScreen may warn. Release
+> artifacts and checksums are listed in [RELEASE_NOTES.md](RELEASE_NOTES.md).
 
 ![Sobia overview with synthetic demo settings](docs/screenshots/overview.png)
 
@@ -100,9 +102,8 @@ runtime, mods, or third-party brand assets.
   checks GitHub Releases for a newer Sobia build. A release must provide a
   signed `latest.json`; Sobia verifies its Ed25519 signature with the embedded
   public key, checks the installer size and SHA-256, downloads it to a private
-  staging folder, then asks again before launching the installer. Until this
-  private repository has its first public, signed release the panel honestly
-  says no update is available. Updating Sobia never updates, migrates, or
+  staging folder, then asks again before launching the installer. The manifest
+  signature is separate from Windows Authenticode signing. Updating Sobia never updates, migrates, or
   rewrites LMB; an older/unknown LMB installation stays on its existing
   read-only compatibility path.
 - **Optional community DLC compatibility fix.** On the Launch page Sobia can
@@ -187,9 +188,9 @@ runtime, mods, or third-party brand assets.
 - Sobia supports the 0.9.1 install contract. Other versions and incompatible
   tolerant syntax are displayed read-only and are not launchable from Sobia.
 
-## Not in this preview yet
+## Not included yet
 
-- A signed installer/release channel; current builds are from source.
+- An Authenticode-signed installer or a macOS/Linux build.
 - A backup browser, multi-step undo/redo history, or custom-theme import/export.
 - Remaining release hardening: legacy LMB migration/numeric-alias coverage,
   complete unknown-key baselines, HDR summary coverage for extra non-managed
@@ -224,7 +225,7 @@ installation or the real runtime executable.
 ```powershell
 npm run check       # types, lint, 60 unit/component tests, build, formatting, notices
 npm run test:e2e    # 5 browser UI checks with screenshots (needs Edge)
-cargo test --workspace  # 91 Rust tests
+cargo test --workspace  # 92 Rust tests
 npx tauri build --debug --no-bundle
 ```
 

@@ -23,13 +23,17 @@ use crate::model::{
 
 pub const MAX_CONFIG_BYTES: u64 = 4 << 20;
 pub const LOCK_FILE: &str = ".launcher-start.lock";
+/// LMB's live-game owner marker. A running game can write back settings on
+/// exit without holding the launcher start lock, so its mere presence makes
+/// edits unsafe. A stale marker after a crash is deliberately fail-closed.
+pub const RUNNING_MARKER_FILE: &str = "lmb.toml.running";
 const BACKUP_RETENTION: usize = 40;
 
 pub fn load_snapshot(root: &Path) -> Result<SettingsSnapshot, SobiaError> {
     let install = inspect_install(root);
     let bytes = read_config(root)?;
     let text = decode_utf8(&bytes)?;
-    let locked = lock_is_held(root);
+    let locked = lock_is_held(root) || root.join(RUNNING_MARKER_FILE).exists();
     Ok(build_snapshot(install, &text, &bytes, locked))
 }
 
@@ -794,6 +798,12 @@ fn reject_if_stale(expected: &str, current: &[u8]) -> Result<(), SobiaError> {
 }
 
 fn acquire_lock(path: &Path) -> Result<File, SobiaError> {
+    if path
+        .parent()
+        .is_some_and(|root| root.join(RUNNING_MARKER_FILE).exists())
+    {
+        return Err(SobiaError::Locked);
+    }
     let file = OpenOptions::new()
         .read(true)
         .write(true)

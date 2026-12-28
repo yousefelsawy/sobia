@@ -501,6 +501,30 @@ async fn dlc_fix_download_and_enable(
         ));
     }
     dlc_fix::download_and_install(&data_dir).await?;
+    // The download can take minutes. Re-check the live launch manager, current
+    // configuration and revision after the await before writing anything.
+    ensure_not_launching(&manager)?;
+    let latest = load_snapshot(install).map_err(CommandError::from)?;
+    if !latest.editable || latest.locked {
+        return Err(CommandError::new(
+            "dlcFixNotWritable",
+            "LMB started or its settings changed during the download. Nothing was written; close LMB, reload, then enable the cached DLC fix.",
+        ));
+    }
+    if latest.revision != expected_revision {
+        return Err(CommandError::new(
+            "staleRevision",
+            "LMB settings changed during the download. Nothing was written; reload and enable the cached DLC fix.",
+        ));
+    }
+    if let Some(existing) = sobia_lmb::runtime_dll_override(install)
+        && !dlc_fix::override_matches_managed(&data_dir, &existing)
+    {
+        return Err(CommandError::new(
+            "dlcFixForeignOverride",
+            "LARP_RUNTIME_DLL changed during the download. Sobia left that other loader override untouched.",
+        ));
+    }
     let managed_path = dlc_fix::status(&data_dir, install).managed_dll_path;
     let snapshot = sobia_lmb::apply_runtime_dll_override(
         install,

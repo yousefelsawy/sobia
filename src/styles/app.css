@@ -5450,6 +5450,13 @@ html body {
   border-color: color-mix(in srgb, var(--color-warning) 33%, var(--color-border));
 }
 
+.dlc-card__retry {
+  min-height: 26px;
+  padding: 0 9px;
+  margin-left: 10px;
+  font-size: 10px;
+}
+
 .dlc-card__confirm {
   padding: 11px 12px;
   margin-top: 10px;

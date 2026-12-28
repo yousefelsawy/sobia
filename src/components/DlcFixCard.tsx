@@ -40,7 +40,9 @@ export function DlcFixCard({
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [confirmDownload, setConfirmDownload] = useState(false);
+  const [statusNonce, setStatusNonce] = useState(0);
   const cancelRef = useRef<HTMLButtonElement>(null);
+  const confirmReturnFocus = useRef<HTMLElement | null>(null);
 
   useEffect(() => {
     let cancelled = false;
@@ -49,6 +51,7 @@ export function DlcFixCard({
       .then((next) => {
         if (!cancelled) {
           setStatus(next);
+          setError(null);
           setLoading(false);
         }
       })
@@ -61,10 +64,16 @@ export function DlcFixCard({
     return () => {
       cancelled = true;
     };
-  }, [bridge, root]);
+  }, [bridge, root, statusNonce]);
 
   useEffect(() => {
-    if (confirmDownload) cancelRef.current?.focus();
+    if (!confirmDownload) return;
+    cancelRef.current?.focus();
+    const returnFocus = confirmReturnFocus.current;
+    return () => {
+      confirmReturnFocus.current = null;
+      returnFocus?.focus();
+    };
   }, [confirmDownload]);
 
   const downloadAndEnable = async () => {
@@ -179,6 +188,18 @@ export function DlcFixCard({
       {error && (
         <div className="dlc-card__message is-error" role="alert">
           {error}
+          <button
+            type="button"
+            className="button button--quiet dlc-card__retry"
+            disabled={busy}
+            onClick={() => {
+              setLoading(true);
+              setError(null);
+              setStatusNonce((value) => value + 1);
+            }}
+          >
+            Retry status
+          </button>
         </div>
       )}
       {confirmDownload && status && (
@@ -251,8 +272,10 @@ export function DlcFixCard({
                   className="button button--primary"
                   disabled={locked}
                   onClick={() => {
-                    if (freshDownload) setConfirmDownload(true);
-                    else void downloadAndEnable();
+                    if (freshDownload) {
+                      confirmReturnFocus.current = document.activeElement as HTMLElement | null;
+                      setConfirmDownload(true);
+                    } else void downloadAndEnable();
                   }}
                 >
                   {working ? (

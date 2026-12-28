@@ -18,9 +18,9 @@ by risk, and completion notes say what actually ran.
 
 ### Rust: pure adapter and Tauri boundary
 
-`cargo test --workspace` currently runs **91 tests**:
+`cargo test --workspace` currently runs **92 tests**:
 
-- **30 adapter tests** in `sobia-lmb` (24 integration, 6 core unit tests):
+- **31 adapter tests** in `sobia-lmb` (25 integration, 6 core unit tests):
   install detection and contract gate;
   baseline and HDR summary; preserving comments, unknown keys, ordering, BOM
   and CRLF; backup creation; stale revision, bad input, duplicate and unknown
@@ -44,6 +44,9 @@ by risk, and completion notes say what actually ran.
   sparse import survive, and that malformed or empty profiles are rejected.
   The real save/open dialogs, Rust-owned selection-file reading and native zoom
   still need packaged desktop smoke checks.
+  A live-game marker regression proves that an existing `lmb.toml.running`
+  marker locks reads and refuses ordinary and DLC writes until removed. This
+  is deliberately fail-closed even if the marker is stale after a crash.
 - **4 Tauri boundary-policy tests**: stable error mapping, package identity,
   rejection of settings writes while a managed launch is running, and guarded
   export destinations that refuse the live `lmb.toml` (including extensionless
@@ -153,7 +156,9 @@ saved under ignored
 - `cargo fmt --all -- --check` and
   `cargo clippy --workspace --all-targets -- -D warnings`.
 - `npx tauri build --debug --no-bundle` builds the native debug app at
-  `target/debug/sobia.exe`. A signed/release bundle has not been produced yet.
+  `target/debug/sobia.exe`. `npx tauri build` produces the optimized Windows
+  executable and NSIS installer. The installer is not Authenticode-signed;
+  the separate `latest.json` update manifest is Ed25519-signed.
 
 ### License notices
 
@@ -171,47 +176,36 @@ packages and non-Windows targets are intentionally outside this source
 distribution inventory. Binary packaging still must ship the notice and any additional
 notices required by the bundler.
 
-## Still required before release
+## Release verification and accepted limits
 
-- **Native window smoke** against the synthetic fixture with the built app:
-  folder picker, rendering in WebView2, edit → file diff, failure panel, and
-  reopening the last folder. This was not completed at the last automated
-  checkpoint and must be recorded when done.
-- **Feedback-round native verification**: exercise the native profile save
-  and open dialogs against temporary synthetic files, confirm the WebView
-  `setZoom` capability changes the packaged window's zoom and layout, and
-  check the 1080-minimum window at non-default zoom levels. The automated
-  checks cover the adapter transaction, bridge contract, browser fallback and
-  browser-demo flows only; they do not replace this packaged-window smoke.
-- **Operator-controlled real-install check**: load the real folder read-only,
-  optionally make a confirmed edit to a backed-up path, and verify Sobia's Play
-  action starts the official LMB headless flow with no native launcher window.
-  This has not yet been run for this build. Do not perform it without the user
-  present and aware.
-- **VRR and luminance verification** on the real display. The reported VRR
-  gamma/brightness flicker comes from the LMB launcher using VRR for its own UI
-  on OLED displays, not from the game. Sobia's headless launch avoids showing
-  that launcher UI, but headless tests, screenshots, configuration readback,
-  and logs cannot prove the symptom is gone or measure nits. Check on the real
-  display, and use the LMB startup log for chosen values as evidence of
-  configuration propagation only.
-- **Remediate remaining audit findings**: independent schema/write, desktop
-  security, UI/accessibility, and release reviews were followed by a second
-  independent regression audit of the fixes. Fixed areas include HDR
-  fallback/black-floor/case semantics, launch reattachment and direct-write
-  refusal, bounded manifest reads, stable control focus, modal focus traps,
-  semantic contrast for raw and tinted surfaces, theme-preview/base seeding,
-  preset stamp verification, mixed-newline read-only handling, automatic
-  restore after read-back verification failure, and bounded/log-path-safe
-  reads. The regression pass added fail-closed unknown launch states, stopped
-  search-focus replay, and covered focus fallbacks and read-only unset values.
-  Still open or explicitly limited: legacy numeric migration and complete
-  unknown-key baselines; HDR summary does not interpret arbitrary non-managed
-  `[overrides]` aliases; legacy preset stamps are conservatively unverified;
-  growth tail may lag newest bytes; waiter-error/gate/path TOCTOU are local
-  defense-in-depth notes; capability minimization; SHA-pinned Actions;
-  any remaining small targets at maximum zoom; and manual screen-reader review. No release claim
-  until these are resolved or accepted.
+- Native debug-window checks covered rendering at several zoom levels, layout
+  reflow and reading the operator's real LMB configuration. The operator has
+  since used the preview against their real installation. In particular they
+  confirmed that the memory saver closes Sobia when the game opens and that
+  LMB continues to run. Automated browser and fixture checks do not replace
+  that real-session test.
+- The operator disabled RTX HDR for the game profile and observed the
+  original-values backup. After the retry fix, a real readback showed RTX HDR
+  off for `Larp (shader heap)` and the original backup retained. Other GPUs,
+  displays, the UAC-decline flow and physical HDR luminance remain
+  environment-dependent and are not certified by synthetic tests.
+- Independent pre-release security, frontend and release audits found no P0 or
+  P1 issue. Actionable ordinary-priority findings were addressed or recorded
+  as accepted limits. The DLC fix rechecks the live launch manager, revision
+  and foreign override after its awaited download before writing. Running-game
+  markers now block writes. Read-only installs can still use the memory-saver
+  opt-out and driver-only RTX card; canceling confirmations restores focus, and
+  DLC status errors can be retried in place.
+- Known limits accepted for 0.1.0: no Authenticode certificate (the installer
+  is unsigned while its update manifest is Ed25519-signed); no hdr-larp setup
+  (upstream LMB 0.9.1 compatibility is unverified); legacy numeric migration
+  and complete unknown-key baselines; arbitrary non-managed override aliases
+  are not interpreted by the HDR summary; legacy preset stamps stay
+  unverified; very rapidly growing log tails may lag; local TOCTOU notes,
+  screen-reader review and some small-target layouts remain future hardening.
+- SHA-pinned GitHub Actions and richer recovery-path UI tests remain follow-up
+  improvements. The 0.1.0 release relies on the tracked CI gates and the
+  manual release verification recorded in RELEASE_NOTES.md.
 - Additional visual/error-state coverage: first-run welcome/error, locked
   read-only presentation, launch failure panel, malformed config, custom theme
   validation failures, and the packaged window's minimum size.

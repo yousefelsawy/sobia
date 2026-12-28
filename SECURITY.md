@@ -61,3 +61,11 @@ read-back path. It refuses to overwrite or remove an override pointing at a
 different file. Disabling removes only Sobia's override and keeps the cached
 DLL for a later explicit enable. The TrueKeys bridge from the same repository
 is intentionally not downloaded or supported by this feature.
+
+## Settings ownership while a game is running
+
+LMB's `.launcher-start.lock` covers launcher writes. A running game can also
+own settings through LMB's `lmb.toml.running` marker without holding that lock.
+Sobia therefore treats either the launcher lock or the presence of that marker
+as read-only. If a crashed game leaves a stale marker, Sobia fails closed:
+remove the stale marker only after confirming no LMB game process is running.
