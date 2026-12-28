@@ -198,6 +198,12 @@ test("visible zoom controls reflow the browser preview without clipping at suppo
   // The browser demo also has to remain usable in a physically narrow window.
   await page.setViewportSize({ width: 400, height: 760 });
   await expect.poll(async () => (await geometry()).band).toBe("tiny");
+  await expect
+    .poll(async () => {
+      const current = await geometry();
+      return current.width <= current.clientWidth + 1;
+    })
+    .toBe(true);
   const compactWindow = await geometry();
   expect(compactWindow.width).toBeLessThanOrEqual(compactWindow.clientWidth + 1);
   expect(compactWindow.topbarRight).toBeLessThanOrEqual(400.5);
