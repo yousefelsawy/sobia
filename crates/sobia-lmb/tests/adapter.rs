@@ -134,6 +134,54 @@ fn runtime_dll_override_is_absolute_lossless_and_removable_only_through_its_tran
     assert!(fs::read_dir(backups(&directory)).unwrap().next().is_some());
 }
 
+#[test]
+fn live_game_running_marker_blocks_reads_as_locked_and_every_write() {
+    let directory = fixture(BASE_CONFIG, SUPPORTED_LMB_VERSION);
+    let snapshot = load_snapshot(directory.path()).unwrap();
+    let marker = directory.path().join("lmb.toml.running");
+    fs::write(
+        &marker,
+        "pid = 123\nstarted_unix = 1700000000\nimage_hint = larp.exe\n",
+    )
+    .unwrap();
+
+    let locked = load_snapshot(directory.path()).unwrap();
+    assert!(
+        locked.locked,
+        "a running game owns lmb.toml even without the start lock"
+    );
+    let error = apply_changes(
+        directory.path(),
+        &snapshot.revision,
+        &[hdr_change("scene-paper-white", json!(203))],
+        &backups(&directory),
+    )
+    .unwrap_err();
+    assert!(matches!(error, SobiaError::Locked));
+    let error = apply_runtime_dll_override(
+        directory.path(),
+        &snapshot.revision,
+        Some("C:/LMB-DLC/larp_runtime.dll"),
+        &backups(&directory),
+    )
+    .unwrap_err();
+    assert!(matches!(error, SobiaError::Locked));
+    assert_eq!(
+        fs::read_to_string(directory.path().join("lmb.toml")).unwrap(),
+        BASE_CONFIG
+    );
+
+    fs::remove_file(marker).unwrap();
+    assert!(!load_snapshot(directory.path()).unwrap().locked);
+    apply_changes(
+        directory.path(),
+        &snapshot.revision,
+        &[hdr_change("scene-paper-white", json!(203))],
+        &backups(&directory),
+    )
+    .expect("write resumes after marker removal");
+}
+
 fn setting<'a>(snapshot: &'a SettingsSnapshot, id: &str) -> &'a SettingView {
     snapshot
         .pages

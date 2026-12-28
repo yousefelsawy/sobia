@@ -103,6 +103,9 @@ export function SettingsPageView({
   );
   const rootRef = useRef<HTMLDivElement>(null);
   const disabled = busy || !snapshot.editable || snapshot.locked;
+  // These controls do not edit lmb.toml, so strict-syntax read-only mode must
+  // not hide the memory-saver opt-out or the independent driver control.
+  const independentDisabled = busy || snapshot.locked;
 
   const sections = useMemo(
     () =>
@@ -275,14 +278,14 @@ export function SettingsPageView({
           key={snapshot.install.root}
           bridge={bridge}
           root={snapshot.install.root}
-          disabled={disabled}
+          disabled={independentDisabled}
         />
       )}
       {page.id === "launch" && (
         <>
           <LaunchBehaviorCard
             autoClose={autoCloseOnLaunch}
-            disabled={disabled}
+            disabled={independentDisabled}
             onChange={onAutoCloseChange}
           />
           <DlcFixCard

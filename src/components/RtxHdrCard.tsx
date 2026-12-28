@@ -235,6 +235,7 @@ export function RtxHdrCard({ bridge, root, disabled }: RtxHdrCardProps) {
         )}
         {available && enabled && !confirming && (
           <button
+            ref={disableRef}
             type="button"
             className="button button--quiet rtx-disabled"
             disabled={locked}

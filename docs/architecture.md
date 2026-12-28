@@ -1,9 +1,11 @@
 # Architecture
 
-Status: Tauri shell, theme foundation, pure LMB adapter, settings studio,
-independent HDR controls, and the official headless launch flow are
-implemented. Release hardening and independent audits are still pending. This
-document is updated with every boundary change.
+Status: 0.1.0. Tauri shell, theme foundation, pure LMB adapter, settings
+studio, independent HDR controls, official headless launch, RTX HDR control,
+optional pinned DLC compatibility fix, memory saver and signed update manifest
+verification are implemented. Final independent pre-release audits found no
+P0/P1 issue; accepted limits are recorded in `docs/testing.md`. This document
+is updated with every boundary change.
 
 ## Goal
 
