@@ -976,23 +976,33 @@ fn disable_with<B: RtxHdrBackend + ?Sized>(
     }
 
     if backup_path.is_file() {
-        return Err(with_backup_hint(
-            RtxHdrError::new(
-                RtxHdrErrorCode::BackupInvalid,
-                "A previous original-values backup already exists for this game. Restore it before creating another driver-profile backup so the original values are not overwritten.",
-            ),
-            &backup_path,
-        ));
+        // A previous attempt may have saved the originals and then failed to
+        // write (for example, elevation was declined or the driver rejected
+        // the first try). Retry the write using that original backup instead
+        // of overwriting it with a possibly already modified profile state.
+        let existing = read_backup_file(&backup_path, &executable)?;
+        if existing.profile_name != initial.profile_name {
+            return Err(with_backup_hint(
+                RtxHdrError::new(
+                    RtxHdrErrorCode::ProfileMismatch,
+                    format!(
+                        "The saved original values belong to NVIDIA profile \"{}\", but this executable now resolves to \"{}\".",
+                        existing.profile_name, initial.profile_name
+                    ),
+                ),
+                &backup_path,
+            ));
+        }
+    } else {
+        // The backup must be durable before the driver profile is touched.
+        let backup = RtxHdrBackup::from_settings(
+            &executable,
+            &initial.profile_name,
+            initial.settings,
+            now_unix_seconds(),
+        );
+        write_backup_file(&backup_path, &backup)?;
     }
-
-    // The backup must be durable before the driver profile is touched.
-    let backup = RtxHdrBackup::from_settings(
-        &executable,
-        &initial.profile_name,
-        initial.settings,
-        now_unix_seconds(),
-    );
-    write_backup_file(&backup_path, &backup)?;
 
     if let Err(error) = backend.apply(&executable, &initial.profile_name, &writes) {
         return Err(with_backup_hint(error, &backup_path));
@@ -3114,9 +3124,19 @@ mod tests {
         assert!(backup_path.exists());
         assert_eq!(backend.state, settings(Some(1), Some(0x06)));
 
+        // The user clicked Disable again. The existing original-values backup
+        // must be reused, not overwritten or rejected as a duplicate.
         backend.ignore_writes = false;
+        let retried = disable_with(&executable, &data_dir, &mut backend).expect("retry disable");
+        assert!(retried.changed);
+        assert!(
+            backup_path.exists(),
+            "the original backup is retained for restore"
+        );
+        assert_eq!(backend.state, settings(Some(0), Some(0)));
         let restored = restore_with(&executable, &data_dir, &mut backend).expect("restore");
-        assert!(!restored.changed);
+        assert!(restored.changed);
+        assert_eq!(backend.state, settings(Some(1), Some(0x06)));
         assert!(!backup_path.exists());
     }
 
