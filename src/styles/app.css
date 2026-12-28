@@ -1280,8 +1280,8 @@
   margin-bottom: 18px;
   color: var(--color-text);
   font-size: clamp(43px, 4.65vw, 70px);
-  font-weight: 660;
-  letter-spacing: -0.06em;
+  font-weight: 700;
+  letter-spacing: -0.055em;
   line-height: 0.98;
 }
 
@@ -5077,40 +5077,140 @@ html body {
   border-top: 1px solid var(--color-border);
 }
 
-/* Medium effective widths include high zoom in the native WebView. Wrap nav
-   onto its own complete row instead of silently clipping tabs behind actions. */
-@media (min-width: 901px) and (max-width: 1100px) {
+/* Dense single-row header at high zoom or medium effective widths. It keeps
+   every destination visible without dropping a second header row. */
+@media (min-width: 901px) and (max-width: 1150px) {
   .topbar {
-    flex-wrap: wrap;
-    height: auto;
-    padding-top: 10px;
-    padding-bottom: 0;
-    gap: 8px 12px;
+    flex-wrap: nowrap;
+    height: 60px;
+    padding: 0 14px;
+    gap: 8px;
+  }
+
+  .brand {
+    gap: 8px;
+  }
+
+  .brand__mark {
+    width: 34px;
+    height: 34px;
+    border-radius: 10px;
+  }
+
+  .brand__name {
+    font-size: 18px;
+  }
+
+  .brand__tag {
+    display: none;
   }
 
   .primary-nav {
-    order: 3;
-    width: 100%;
-    height: 41px;
+    flex: 1 1 auto;
+    order: 0;
+    align-self: stretch;
+    width: auto;
+    height: auto;
     margin-left: 0;
+  }
+
+  .nav-tab {
+    padding: 0 6px;
+    font-size: 11px;
+  }
+
+  .nav-tab.is-active::after {
+    right: 6px;
+    left: 6px;
+  }
+
+  .topbar__actions {
+    gap: 5px;
+  }
+
+  .search-trigger {
+    width: 34px;
+    min-width: 34px;
+    padding: 0;
+    justify-content: center;
+  }
+
+  .search-trigger kbd,
+  .changed-trigger > span:not(.changed-count) {
+    display: none;
+  }
+
+  .changed-trigger {
+    padding: 0 7px;
+    gap: 5px;
   }
 }
 
-/* Browser CSS-zoom fallback sees the physical viewport in media queries, so
-   mirror the wrap using the measured effective-width band. */
+/* Browser CSS zoom sees the physical viewport in media queries, so mirror the
+   dense single-row header using the measured effective-width band. */
 :where(html[data-ui-band="narrow"]) .topbar {
-  flex-wrap: wrap;
-  height: auto;
-  padding-top: 10px;
-  padding-bottom: 0;
-  gap: 8px 12px;
+  flex-wrap: nowrap;
+  height: 60px;
+  padding: 0 14px;
+  gap: 8px;
+}
+
+:where(html[data-ui-band="narrow"]) .brand {
+  gap: 8px;
+}
+
+:where(html[data-ui-band="narrow"]) .brand__mark {
+  width: 34px;
+  height: 34px;
+  border-radius: 10px;
+}
+
+:where(html[data-ui-band="narrow"]) .brand__name {
+  font-size: 18px;
+}
+
+:where(html[data-ui-band="narrow"]) .brand__tag {
+  display: none;
 }
 
 :where(html[data-ui-band="narrow"]) .primary-nav {
-  order: 3;
-  width: 100%;
-  height: 41px;
+  flex: 1 1 auto;
+  order: 0;
+  align-self: stretch;
+  width: auto;
+  height: auto;
   margin-left: 0;
+}
+
+:where(html[data-ui-band="narrow"]) .nav-tab {
+  padding: 0 6px;
+  font-size: 11px;
+}
+
+:where(html[data-ui-band="narrow"]) .nav-tab.is-active::after {
+  right: 6px;
+  left: 6px;
+}
+
+:where(html[data-ui-band="narrow"]) .topbar__actions {
+  gap: 5px;
+}
+
+:where(html[data-ui-band="narrow"]) .search-trigger {
+  width: 34px;
+  min-width: 34px;
+  padding: 0;
+  justify-content: center;
+}
+
+:where(html[data-ui-band="narrow"]) .search-trigger kbd,
+:where(html[data-ui-band="narrow"]) .changed-trigger > span:not(.changed-count) {
+  display: none;
+}
+
+:where(html[data-ui-band="narrow"]) .changed-trigger {
+  padding: 0 7px;
+  gap: 5px;
 }
 
 :where(html[data-ui-band="compact"]) .topbar {

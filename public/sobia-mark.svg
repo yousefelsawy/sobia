@@ -1,59 +1,70 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
   <defs>
-    <radialGradient id="bg" cx="0" cy="0" r="1" gradientUnits="userSpaceOnUse" gradientTransform="translate(720 190) rotate(128) scale(960)">
+    <radialGradient id="tile" cx="0" cy="0" r="1" gradientUnits="userSpaceOnUse" gradientTransform="translate(716 168) rotate(128) scale(980)">
       <stop stop-color="#3b216d"/>
-      <stop offset="0.46" stop-color="#171022"/>
+      <stop offset="0.44" stop-color="#171022"/>
       <stop offset="1" stop-color="#07060b"/>
     </radialGradient>
-    <radialGradient id="halo" cx="0" cy="0" r="1" gradientUnits="userSpaceOnUse" gradientTransform="translate(740 248) rotate(126) scale(430)">
-      <stop stop-color="#b79aff" stop-opacity="0.55"/>
+    <radialGradient id="halo" cx="0" cy="0" r="1" gradientUnits="userSpaceOnUse" gradientTransform="translate(740 250) rotate(128) scale(420)">
+      <stop stop-color="#bda4ff" stop-opacity="0.42"/>
       <stop offset="1" stop-color="#8e66ff" stop-opacity="0"/>
     </radialGradient>
-    <linearGradient id="frame" x1="146" y1="112" x2="878" y2="920" gradientUnits="userSpaceOnUse">
-      <stop stop-color="#dbc9ff" stop-opacity="0.76"/>
-      <stop offset="0.42" stop-color="#8567c9" stop-opacity="0.19"/>
-      <stop offset="1" stop-color="#593b98" stop-opacity="0.47"/>
+    <linearGradient id="frame" x1="126" y1="100" x2="892" y2="930" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#e0d1ff" stop-opacity="0.8"/>
+      <stop offset="0.44" stop-color="#8869cf" stop-opacity="0.2"/>
+      <stop offset="1" stop-color="#593b98" stop-opacity="0.52"/>
     </linearGradient>
-    <linearGradient id="ribbon" x1="252" y1="224" x2="764" y2="834" gradientUnits="userSpaceOnUse">
+    <linearGradient id="milk" x1="332" y1="300" x2="686" y2="832" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#fffdf5"/>
+      <stop offset="0.48" stop-color="#f8f1e4"/>
+      <stop offset="0.82" stop-color="#e9dcf5"/>
+      <stop offset="1" stop-color="#d8c6f5"/>
+    </linearGradient>
+    <linearGradient id="rim" x1="286" y1="252" x2="738" y2="340" gradientUnits="userSpaceOnUse">
       <stop stop-color="#ffffff"/>
-      <stop offset="0.38" stop-color="#e3d2ff"/>
-      <stop offset="0.72" stop-color="#b596ff"/>
-      <stop offset="1" stop-color="#8559ff"/>
+      <stop offset="0.55" stop-color="#fff8eb"/>
+      <stop offset="1" stop-color="#eadcff"/>
     </linearGradient>
-    <linearGradient id="ribbonShade" x1="300" y1="670" x2="750" y2="840" gradientUnits="userSpaceOnUse">
-      <stop stop-color="#8e65ff" stop-opacity="0"/>
-      <stop offset="0.52" stop-color="#7f55f2" stop-opacity="0.72"/>
-      <stop offset="1" stop-color="#5a30c7" stop-opacity="0.9"/>
+    <linearGradient id="plum" x1="470" y1="370" x2="556" y2="790" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#342051"/>
+      <stop offset="0.55" stop-color="#21122f"/>
+      <stop offset="1" stop-color="#120b1d"/>
     </linearGradient>
-    <linearGradient id="spark" x1="708" y1="142" x2="844" y2="290" gradientUnits="userSpaceOnUse">
-      <stop stop-color="#ffffff"/>
-      <stop offset="0.55" stop-color="#ddcdff"/>
-      <stop offset="1" stop-color="#a584ff"/>
+    <linearGradient id="wave" x1="376" y1="515" x2="650" y2="560" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#c6a5ff" stop-opacity="0"/>
+      <stop offset="0.46" stop-color="#c4a0ff" stop-opacity="0.85"/>
+      <stop offset="1" stop-color="#9e77ff" stop-opacity="0"/>
     </linearGradient>
-    <filter id="soft" x="-30%" y="-30%" width="160%" height="160%">
-      <feGaussianBlur stdDeviation="24"/>
+    <filter id="shadow" x="-30%" y="-30%" width="160%" height="160%">
+      <feGaussianBlur stdDeviation="27"/>
     </filter>
   </defs>
 
-  <!-- Deep aubergine glass tile with a double rim -->
-  <rect width="1024" height="1024" rx="238" fill="url(#bg)"/>
+  <rect width="1024" height="1024" rx="238" fill="url(#tile)"/>
   <rect width="1024" height="1024" rx="238" fill="url(#halo)"/>
   <rect x="14" y="14" width="996" height="996" rx="225" fill="none" stroke="url(#frame)" stroke-width="20"/>
-  <rect x="65" y="65" width="894" height="894" rx="182" fill="none" stroke="#d9c8ff" stroke-opacity="0.075" stroke-width="5"/>
+  <rect x="66" y="66" width="892" height="892" rx="181" fill="none" stroke="#e1d3ff" stroke-opacity="0.07" stroke-width="5"/>
 
-  <!-- Soft cast shadow and bright core ribbon -->
-  <path d="M 741 328 C 687 252 596 212 493 214 C 357 217 260 294 255 394 C 250 500 356 542 483 567 C 607 591 699 624 707 716 C 716 824 607 881 479 876 C 374 872 296 836 240 756"
-    fill="none" stroke="#0b0616" stroke-opacity="0.62" stroke-width="174" stroke-linecap="round" stroke-linejoin="round" filter="url(#soft)" transform="translate(18 30)"/>
-  <path d="M 741 328 C 687 252 596 212 493 214 C 357 217 260 294 255 394 C 250 500 356 542 483 567 C 607 591 699 624 707 716 C 716 824 607 881 479 876 C 374 872 296 836 240 756"
-    fill="none" stroke="url(#ribbon)" stroke-width="142" stroke-linecap="round" stroke-linejoin="round"/>
-  <!-- Weighted lower sweep gives the ribbon a dimensional bevel -->
-  <path d="M 483 567 C 607 591 699 624 707 716 C 716 824 607 881 479 876 C 391 873 319 849 266 800"
-    fill="none" stroke="url(#ribbonShade)" stroke-width="62" stroke-linecap="round" stroke-opacity="0.62" transform="translate(0 23)"/>
-  <!-- Bright inner filament catches the eye at 32px -->
-  <path d="M 724 312 C 668 245 584 215 490 219 C 378 225 291 284 281 370 C 271 463 365 506 480 532"
-    fill="none" stroke="#ffffff" stroke-opacity="0.46" stroke-width="20" stroke-linecap="round" transform="translate(-9 -13)"/>
+  <!-- A chilled glass of creamy sobia: simple silhouette, bold S drawn in the milk -->
+  <ellipse cx="512" cy="828" rx="188" ry="34" fill="#05030b" fill-opacity="0.72" filter="url(#shadow)"/>
+  <path d="M 284 302 H 740 L 682 751 C 675 800 639 833 592 836 H 432 C 385 833 349 800 342 751 Z"
+    fill="url(#milk)"/>
+  <path d="M 284 302 H 740 L 682 751 C 675 800 639 833 592 836 H 432 C 385 833 349 800 342 751 Z"
+    fill="none" stroke="#f8eeff" stroke-opacity="0.48" stroke-width="8" stroke-linejoin="round"/>
+  <!-- Top foam rim gives the glass depth without fine detail that vanishes at 32px -->
+  <ellipse cx="512" cy="302" rx="228" ry="66" fill="url(#rim)"/>
+  <ellipse cx="512" cy="307" rx="194" ry="46" fill="#d8c8e9"/>
+  <ellipse cx="512" cy="298" rx="190" ry="43" fill="#fffdf5"/>
+  <ellipse cx="438" cy="288" rx="74" ry="15" fill="#ffffff" fill-opacity="0.72"/>
 
-  <!-- Four-point aperture star: a crisp brand spark, not a generic dot -->
-  <path d="M 793 137 C 803 207 834 238 904 248 C 834 258 803 289 793 359 C 783 289 752 258 682 248 C 752 238 783 207 793 137 Z" fill="url(#spark)"/>
-  <path d="M 884 335 C 889 369 904 384 938 389 C 904 394 889 409 884 443 C 879 409 864 394 830 389 C 864 384 879 369 884 335 Z" fill="#d9c8ff" fill-opacity="0.78"/>
+  <!-- Milky ribbon swirl -->
+  <path d="M 390 520 C 438 548 588 530 644 560 C 606 590 448 564 386 580 Z" fill="url(#wave)" opacity="0.75"/>
+
+  <!-- Chunky, suitably rounded S mark -->
+  <g transform="translate(512 582) scale(0.81 0.91) translate(-512 -582)">
+    <path d="M 706 386 C 658 313 583 278 489 278 C 374 280 290 339 287 425 C 284 520 368 557 485 580 C 605 603 694 637 701 721 C 710 815 612 874 489 872 C 386 870 306 829 253 753"
+      fill="none" stroke="url(#plum)" stroke-width="104" stroke-linecap="round" stroke-linejoin="round"/>
+    <path d="M 676 348 C 635 301 573 278 489 278 C 407 279 340 308 311 359"
+      fill="none" stroke="#6b4d8f" stroke-opacity="0.46" stroke-width="19" stroke-linecap="round"/>
+  </g>
 </svg>

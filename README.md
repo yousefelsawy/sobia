@@ -30,7 +30,8 @@ runtime, mods, or third-party brand assets.
   adjust and reset zoom like a browser. The setting is remembered. The
   browser demo mirrors it with CSS zoom, viewport compensation and
   effective-width layout bands so controls stay visible and clipped edges are
-  avoided at supported zoom levels.
+  avoided at supported zoom levels. At medium/high zoom the header switches to
+  a dense single row instead of dropping the navigation onto a second line.
 - **Explained settings.** Graphics, Display & HDR, Controls, HUD & overlay,
   Launch, and Advanced pages group real LMB 0.9.1 controls with plain-language
   descriptions, units, baselines, and application timing.
@@ -104,9 +105,10 @@ runtime, mods, or third-party brand assets.
   says no update is available. Updating Sobia never updates, migrates, or
   rewrites LMB; an older/unknown LMB installation stays on its existing
   read-only compatibility path.
-- **A more distinctive mark.** The launcher icon and in-app logo use a
-  beveled violet ribbon monogram with an aperture spark on aubergine glass,
-  rendered from one SVG into Windows, macOS and PNG icon sizes.
+- **A more distinctive mark.** The launcher icon and in-app logo depict a
+  chilled glass of creamy white sobia with a bold plum **S** drawn in the milk,
+  on aubergine glass with a violet halo. One SVG renders the Windows, macOS and
+  PNG icon sizes.
 - **Lossless, guarded writes.** Sobia preserves comments, ordering, unknown
   keys, CRLF-only line endings, and a UTF-8 BOM where present. Mixed-ending
   input is shown read-only rather than rewritten. Every write checks format strictness

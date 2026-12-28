@@ -116,7 +116,8 @@ test("visible zoom controls reflow the browser preview without clipping at suppo
       const topbar = document.querySelector(".topbar")!.getBoundingClientRect();
       const playbar = document.querySelector(".playbar")!.getBoundingClientRect();
       const actions = document.querySelector(".topbar__actions")!.getBoundingClientRect();
-      const nav = document.querySelector(".primary-nav")!.getBoundingClientRect();
+      const navElement = document.querySelector<HTMLElement>(".primary-nav")!;
+      const nav = navElement.getBoundingClientRect();
       const shell = document.querySelector(".app-shell")!.getBoundingClientRect();
       return {
         band: root.dataset.uiBand,
@@ -124,11 +125,14 @@ test("visible zoom controls reflow the browser preview without clipping at suppo
         width: root.scrollWidth,
         clientWidth: root.clientWidth,
         topbarRight: topbar.right,
+        topbarTop: topbar.top,
         topbarHeight: topbar.height,
         playbarRight: playbar.right,
         actionsRight: actions.right,
         navTop: nav.top,
         navRight: nav.right,
+        navScrollWidth: navElement.scrollWidth,
+        navClientWidth: navElement.clientWidth,
         shellRight: shell.right,
         shellWidth: shell.width,
         appZoomVariable: getComputedStyle(root).getPropertyValue("--app-zoom"),
@@ -162,6 +166,7 @@ test("visible zoom controls reflow the browser preview without clipping at suppo
   await noOuterPageScroll();
   expect(larger.width).toBeLessThanOrEqual(larger.clientWidth + 1);
   expect(larger.topbarRight).toBeLessThanOrEqual(1440.5);
+  expect(larger.navScrollWidth).toBeLessThanOrEqual(larger.navClientWidth + 1);
 
   await zoomIn.click();
   await expect(shell).toHaveCSS("zoom", "1.5");
@@ -170,6 +175,9 @@ test("visible zoom controls reflow the browser preview without clipping at suppo
   await expect(page.locator(".insight-panel")).toBeHidden();
   await noOuterPageScroll();
   expect(narrowed.width).toBeLessThanOrEqual(narrowed.clientWidth + 1);
+  expect(narrowed.navScrollWidth).toBeLessThanOrEqual(narrowed.navClientWidth + 1);
+  expect(narrowed.navTop - narrowed.topbarTop).toBeLessThan(20);
+  await page.screenshot({ path: resolve(shots, "overview-zoomed-150.png") });
 
   await zoomIn.click();
   await expect(shell).toHaveCSS("zoom", "1.75");
