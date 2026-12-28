@@ -18,16 +18,6 @@ export interface FocusRequest {
   nonce: number;
 }
 
-const DETAIL_STORAGE_KEY = "sobia.detail-level.v1";
-
-function loadShowAll(): boolean {
-  try {
-    return window.localStorage.getItem(DETAIL_STORAGE_KEY) === "all";
-  } catch {
-    return false;
-  }
-}
-
 function initialCollapsed(
   page: SettingsPage,
   focusRequest: FocusRequest | null,
@@ -57,6 +47,8 @@ interface SettingsPageViewProps {
   peakError: string | null;
   selectedSettingId: string | null;
   focusRequest: FocusRequest | null;
+  showAllSettings: boolean;
+  onShowAllSettingsChange: (showAll: boolean) => void;
   onInspect: (setting: SettingView) => void;
   onChange: (setting: SettingView, value: JsonValue) => void;
   onRevertSettings: (settings: SettingView[], context: string) => void;
@@ -73,13 +65,14 @@ export function SettingsPageView({
   peakError,
   selectedSettingId,
   focusRequest,
+  showAllSettings: showAll,
+  onShowAllSettingsChange,
   onInspect,
   onChange,
   onRevertSettings,
   onResetHdrOverrides,
   onRefreshPeak,
 }: SettingsPageViewProps) {
-  const [showAll, setShowAll] = useState(loadShowAll);
   const [collapsed, setCollapsed] = useState<Set<string>>(() =>
     initialCollapsed(page, focusRequest, showAll),
   );
@@ -176,12 +169,7 @@ export function SettingsPageView({
   };
 
   const changeDetailLevel = (all: boolean) => {
-    setShowAll(all);
-    try {
-      window.localStorage.setItem(DETAIL_STORAGE_KEY, all ? "all" : "essentials");
-    } catch {
-      // The choice still applies for this session.
-    }
+    onShowAllSettingsChange(all);
     setCollapsed(initialCollapsed(page, focusRequest, all));
   };
 

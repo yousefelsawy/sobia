@@ -3,6 +3,7 @@ import { useRef } from "react";
 import { useModalFocusTrap } from "../lib/useModalFocusTrap";
 
 interface ConfirmDialogProps {
+  eyebrow?: string;
   title: string;
   message: string;
   confirmLabel: string;
@@ -12,6 +13,7 @@ interface ConfirmDialogProps {
 }
 
 export function ConfirmDialog({
+  eyebrow = "RESTORE BASELINE",
   title,
   message,
   confirmLabel,
@@ -39,7 +41,7 @@ export function ConfirmDialog({
         aria-labelledby="confirm-title"
         aria-describedby="confirm-message"
       >
-        <div className="eyebrow">RESTORE BASELINE</div>
+        <div className="eyebrow">{eyebrow}</div>
         <h2 id="confirm-title">{title}</h2>
         <p id="confirm-message">{message}</p>
         <div className="confirm-dialog__actions">

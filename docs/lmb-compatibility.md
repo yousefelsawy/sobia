@@ -113,11 +113,13 @@ shown conservatively as unverified.
 The Profiles page lists LMB's five built-in presets from the vendored upstream
 contract: PS5 Pro, Xbox Series X, Xbox Series S, Low-Spec 8 GB, and High-End
 PC. Applying one uses the same quality ownership as LMB: it resets and stamps
-the quality registry and raw-block tuning owned by that preset, updates the
-console target, and leaves HDR targets, controls, paths, and other personal
-settings alone. The shared lock, strict verification, backup, atomic replace,
-and read-back policy remains in force. A stale or missing quality stamp is
-shown as a modified profile rather than a verified active profile.
+the quality registry and the whole raw-block table owned by that preset
+(including unrecognised raw keys, as upstream does), updates the console
+target and records `meta.profile`, and leaves HDR targets, controls, paths,
+and other personal settings alone. The shared lock, strict verification,
+backup, atomic replace, and read-back policy remains in force. A stale or
+missing quality stamp is shown as a modified profile rather than a verified
+active profile.
 
 **Export** writes LMB's portable, validated subset as a TOML profile file
 through a native save dialog. **Import** reads a file up to 2 MiB through a
@@ -126,8 +128,13 @@ portable settings, and asks before applying. Imports apply only portable
 values present in the file; paths and unsupported fields are ignored. Because
 LMB's portable allowlist includes some display/HDR, controls, and HUD fields,
 an imported file can update those values too when they are present. Exports are
-not a full `lmb.toml` backup, and Sobia does not keep a separate named profile
-library on disk yet.
+not a full `lmb.toml` backup. Sparse imports overlay only portable entries
+present in the file: unmentioned raw keys and `meta.profile` are preserved.
+Rust owns the native open/save dialogs and reads imported files bounded to
+2 MiB; exports refuse the live `lmb.toml` destination and replace confirmed
+files atomically. The synthetic browser preview displays Profiles read-only
+and never fakes a verified mutation. Sobia does not keep a separate named
+profile library on disk yet.
 
 ## HDR: the important split
 

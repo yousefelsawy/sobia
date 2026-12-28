@@ -1,15 +1,11 @@
 import type { Bridge, BridgeError } from "../lib/bridge";
-import { BUILTIN_PROFILE_DEFINITIONS } from "../lib/profiles";
 import type {
   ApplySettingsRequest,
-  BuiltinProfileRequest,
   HdrDisplayInfo,
   HdrSummary,
-  ImportedProfileRequest,
   JsonValue,
   LaunchLogExcerpt,
   LaunchStatus,
-  ProfileFileSelection,
   ResetHdrRequest,
   SettingChange,
   SettingView,
@@ -133,37 +129,9 @@ function applyDemoChanges(changes: SettingChange[]): SettingsSnapshot {
 }
 
 export function createDemoBridge(): Bridge {
-  const exportDemoProfile = (): ProfileFileSelection => {
-    const name = "ps5_pro modified";
-    const lines = [
-      "# Synthetic browser-preview profile. Real exports come from the desktop app.",
-      "[meta]",
-      `name = "${name}"`,
-      "",
-      "[graphics]",
-    ];
-    for (const setting of current.pages
-      .find((page) => page.id === "graphics")
-      ?.sections.flatMap((section) => section.settings) ?? []) {
-      if (
-        setting.kind === "select" ||
-        setting.kind === "boolean" ||
-        setting.kind === "integer" ||
-        setting.kind === "float"
-      ) {
-        lines.push(`${setting.path[1]} = ${JSON.stringify(setting.value)}`);
-      }
-    }
-    return {
-      name,
-      settingCount: lines.length - 6,
-      strippedKeys: [],
-      contents: lines.join("\n"),
-    };
-  };
-
   return {
     mode: "demo",
+    profilesReadOnly: true,
     async appInfo() {
       return {
         name: "Sobia",
@@ -201,56 +169,29 @@ export function createDemoBridge(): Bridge {
       if (changes.length === 0) return clone(current);
       return applyDemoChanges(changes);
     },
-    async applyBuiltinProfile(request: BuiltinProfileRequest) {
-      if (request.expectedRevision !== current.revision) {
-        failure(
-          "staleRevision",
-          "The demo settings changed elsewhere. Reload before trying again.",
-        );
-      }
-      const profile = BUILTIN_PROFILE_DEFINITIONS.find(
-        (candidate) => candidate.id === request.profileId,
+    async applyBuiltinProfile() {
+      failure(
+        "previewOnly",
+        "Profile changes are available in the Sobia desktop app. This browser preview uses synthetic settings.",
       );
-      if (!profile)
-        failure("profileNotFound", `The demo has no profile called ${request.profileId}.`);
-      const next = clone(current);
-      next.baseline = {
-        presetId: profile.id,
-        presetName: profile.name,
-        summary: `${profile.name} preset + LMB 0.9.1 defaults`,
-      };
-      revisionCounter += 1;
-      next.revision = `demo-${revisionCounter}`;
-      current = next;
-      return clone(current);
     },
-    async applyImportedProfile(request: ImportedProfileRequest) {
-      if (request.expectedRevision !== current.revision) {
-        failure(
-          "staleRevision",
-          "The demo settings changed elsewhere. Reload before trying again.",
-        );
-      }
-      const name = /name\s*=\s*"([^"]+)"/.exec(request.contents)?.[1]?.trim();
-      if (!request.contents.includes("[") || !name) {
-        failure("invalidProfile", "This is not a usable profile in the synthetic browser preview.");
-      }
-      const next = clone(current);
-      next.baseline = {
-        presetId: null,
-        presetName: "LMB defaults",
-        summary: `Imported profile “${name}” + LMB 0.9.1 defaults`,
-      };
-      revisionCounter += 1;
-      next.revision = `demo-${revisionCounter}`;
-      current = next;
-      return clone(current);
+    async applyImportedProfile() {
+      failure(
+        "previewOnly",
+        "Profile import is available in the Sobia desktop app. This browser preview uses synthetic settings.",
+      );
     },
     async pickProfileFile() {
-      return exportDemoProfile();
+      failure(
+        "previewOnly",
+        "Profile import is available in the Sobia desktop app. This browser preview uses synthetic settings.",
+      );
     },
     async saveProfileExport() {
-      return exportDemoProfile().contents.includes("[meta]") ? "ps5-pro-modified.toml" : null;
+      failure(
+        "previewOnly",
+        "Profile export is available in the Sobia desktop app. This browser preview uses synthetic settings.",
+      );
     },
     async startLaunch(root: string): Promise<LaunchStatus> {
       launch.phase = "failed";

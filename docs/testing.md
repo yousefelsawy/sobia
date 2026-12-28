@@ -18,7 +18,7 @@ by risk, and completion notes say what actually ran.
 
 ### Rust: pure adapter and Tauri boundary
 
-`cargo test --workspace` currently runs **40 tests**:
+`cargo test --workspace` currently runs **41 tests**:
 
 - **29 adapter tests** in `sobia-lmb` (23 integration, 6 core unit tests):
   install detection and contract gate;
@@ -36,12 +36,18 @@ by risk, and completion notes say what actually ran.
   labelled an unverified reference rather than the active preset.
   Feedback-round regressions cover restoring the real `vodka` control choice;
   applying a built-in profile through the same lock/backup/atomic transaction
-  while preserving comments, unknown tables and personal HDR values; and
-  exporting, validating and importing a portable modified profile, including
-  rejection of malformed or empty profiles. The real save/open dialogs and
-  selection-file reading still need native desktop and hardware smoke checks.
-- **3 Tauri boundary-policy tests**: stable error mapping, package identity, and
-  rejection of settings writes while a managed launch is running.
+  while preserving comments, unknown tables and personal HDR values and
+  removing unknown keys from the upstream-owned raw table; and exporting,
+  validating and importing a portable modified profile. The round trip asserts
+  that graphics plus portable display/HDR, controls and HUD values actually
+  change and restore, that `meta.profile` and unknown raw keys absent from the
+  sparse import survive, and that malformed or empty profiles are rejected.
+  The real save/open dialogs, Rust-owned selection-file reading and native zoom
+  still need packaged desktop smoke checks.
+- **4 Tauri boundary-policy tests**: stable error mapping, package identity,
+  rejection of settings writes while a managed launch is running, and guarded
+  export destinations that refuse the live `lmb.toml` (including extensionless
+  names) while replacing confirmed export files atomically.
 - **6 launch-boundary tests**: single-flight state transitions, outcome
   recording, refusal of an unverified folder without spawning, log allow-list
   and known-file selection, bounded tail handling even for large logs, and
@@ -60,14 +66,15 @@ and it does not launch LMB or the game.
 
 ### Frontend
 
-`npm test` currently runs **44 Vitest tests** in six files:
+`npm test` currently runs **46 Vitest tests** in six files:
 
 - 13 color/contrast/WCAG unit tests (including semantic status colors on
   custom raw and tinted surfaces) and 3 theme-storage tests;
-- 4 synthetic demo-bridge tests (typed snapshot, independent HDR update,
-  stale-revision rejection, startup-override reset);
+- 5 synthetic demo-bridge tests (typed snapshot, independent HDR update,
+  stale-revision rejection, startup-override reset, and preview-only profile
+  methods refusing to fake a verified change);
 - 2 setting-control tests for editable and read-only unset raw booleans;
-- 13 React integration tests: overview, editing HUD without touching scene or
+- 14 React integration tests: overview, editing HUD without touching scene or
   floor, focus staying in a numeric control after Enter, Escape cancelling an
   invalid draft, Changed revert with confirmation, `Ctrl+K` search focusing the
   chosen setting, search and confirmation focus traps with opener restoration,
@@ -76,7 +83,9 @@ and it does not launch LMB or the game.
   setting saves, and a confirmed revert restores focus to a stable fallback.
   The feedback additions verify the search spotlight class; applying a
   built-in profile with confirmation and a current-profile indicator;
-  synthetic demo export/import flow; 115% default zoom with Ctrl+wheel,
+  a native-shaped bridge contract for built-in apply and export/import with
+  confirmation and focus restoration; honest browser-preview read-only
+  profiles; 115% default zoom with Ctrl+wheel,
   Ctrl+- and reset controls and persistent 115% storage; and Essentials-first
   sections with a remembered Show all choice.
 - 9 launch-flow React tests with a mocked native bridge: launching with the
@@ -91,12 +100,14 @@ and it does not launch LMB or the game.
   recovery and during boot: both remain locked and retry instead of releasing
   editing on an unproven failure.
 
-`npm run test:e2e` runs **3 Playwright checks** against the Vite harness using
+`npm run test:e2e` runs **4 Playwright checks** against the Vite harness using
 the installed Microsoft Edge. They cover Overview, Display & HDR, Graphics,
 Changed, Appearance, and Profiles at 1440×900; usable compact layout at
-1080×760 with topbar, footer and Play button bounds checked alongside no
-horizontal page overflow; profile confirmation/application; and the rounded
-search field. Screenshots are saved under ignored
+1080×760 with compact layout, topbar/footer/Play bounds and no horizontal page
+overflow; preview-only Profiles and the rounded search field; and visible zoom
+controls at 115–175% with effective-width bands, no outer scroll on desktop
+breakpoints, wrapped mobile navigation and persistent reset. Screenshots are
+saved under ignored
 `artifacts/screenshots/`. Reviewed copies used by the README live in
 `docs/screenshots/`.
 

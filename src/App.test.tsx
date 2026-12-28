@@ -4,6 +4,8 @@ import { beforeEach, describe, expect, it } from "vitest";
 
 import App from "./App";
 import { createDemoBridge, resetDemoSession } from "./demo/demoBridge";
+import type { Bridge } from "./lib/bridge";
+import { BUILTIN_PROFILE_DEFINITIONS } from "./lib/profiles";
 
 const bridge = createDemoBridge();
 
@@ -16,10 +18,59 @@ async function openApp() {
   await screen.findByText(/Tune the picture/);
 }
 
+/** Native-shaped profile boundary for exercising the desktop UI flow without real dialogs. */
+function profileCapableBridge(): Bridge {
+  const demo = createDemoBridge();
+  let revision = 0;
+  return {
+    ...demo,
+    profilesReadOnly: false,
+    async applyBuiltinProfile(request) {
+      const profile = BUILTIN_PROFILE_DEFINITIONS.find(
+        (candidate) => candidate.id === request.profileId,
+      );
+      if (!profile) throw { code: "profileNotFound", message: "Unknown profile" };
+      const next = structuredClone(await demo.loadSettings(""));
+      next.baseline = {
+        presetId: profile.id,
+        presetName: profile.name,
+        summary: `${profile.name} preset + LMB 0.9.1 defaults`,
+      };
+      next.revision = `profile-test-${++revision}`;
+      return next;
+    },
+    async applyImportedProfile(request) {
+      if (!request.contents.includes("[meta]")) {
+        throw { code: "invalidProfile", message: "Not a usable profile" };
+      }
+      const next = structuredClone(await demo.loadSettings(""));
+      next.baseline = {
+        presetId: null,
+        presetName: "LMB defaults",
+        summary: "Imported profile + LMB 0.9.1 defaults",
+      };
+      next.revision = `profile-test-${++revision}`;
+      return next;
+    },
+    async pickProfileFile() {
+      return {
+        name: "ps5_pro modified",
+        settingCount: 7,
+        strippedKeys: ["future.keep"],
+        contents: '[meta]\nname = "ps5_pro modified"\n',
+      };
+    },
+    async saveProfileExport(root) {
+      return `${root}\\ps5-pro-modified.toml`;
+    },
+  };
+}
+
 describe("Sobia settings studio", () => {
   beforeEach(() => {
     resetDemoSession();
     window.localStorage.clear();
+    Object.defineProperty(window, "innerWidth", { configurable: true, value: 1440 });
   });
 
   it("opens on a readable overview with the demo install and HDR split", async () => {
@@ -228,36 +279,55 @@ describe("Sobia settings studio", () => {
 
   it("applies a built-in LMB profile after confirmation", async () => {
     const user = userEvent.setup();
-    await openApp();
+    render(<App bridge={profileCapableBridge()} />);
+    await screen.findByText(/Tune the picture/);
     await user.click(within(settingsNav()).getByRole("button", { name: "Profiles" }));
     expect(screen.getByRole("heading", { name: "Start from a proven setup." })).toBeVisible();
     expect(screen.getByText("ACTIVE LMB PROFILE")).toBeVisible();
     const card = screen.getByRole("article", { name: "Xbox Series X" });
     await user.click(within(card).getByRole("button", { name: "Apply Xbox Series X" }));
     const dialog = await screen.findByRole("alertdialog");
+    expect(dialog).toHaveTextContent("LMB PROFILE");
     await user.click(within(dialog).getByRole("button", { name: "Apply Xbox Series X" }));
 
     expect(await screen.findByText("Xbox Series X profile applied")).toBeVisible();
+    await waitFor(() =>
+      expect(screen.getByRole("button", { name: "Import profile" })).toHaveFocus(),
+    );
     const activeCard = screen.getByRole("article", { name: "Xbox Series X" });
     expect(within(activeCard).getByRole("button", { name: "Current profile" })).toBeDisabled();
     expect(within(activeCard).getByText("CURRENT")).toBeVisible();
   });
 
-  it("exports and imports a portable profile through the browser demo", async () => {
+  it("exports and imports a portable profile through the native bridge contract", async () => {
     const user = userEvent.setup();
-    await openApp();
+    render(<App bridge={profileCapableBridge()} />);
+    await screen.findByText(/Tune the picture/);
     await user.click(within(settingsNav()).getByRole("button", { name: "Profiles" }));
     await user.click(screen.getByRole("button", { name: "Export profile" }));
-    expect(
-      await screen.findByText("Preview export would be named ps5-pro-modified.toml"),
-    ).toBeVisible();
+    expect(await screen.findByText(/Profile exported to .*ps5-pro-modified\.toml$/)).toBeVisible();
 
     await user.click(screen.getByRole("button", { name: "Import profile" }));
     const dialog = await screen.findByRole("alertdialog");
+    expect(dialog).toHaveTextContent("IMPORT PROFILE");
     expect(dialog).toHaveTextContent("Import “ps5_pro modified”?");
+    expect(dialog).toHaveTextContent("1 machine-specific or unsupported value is left out");
     await user.click(within(dialog).getByRole("button", { name: "Import and apply" }));
     expect(await screen.findByText("Imported profile “ps5_pro modified” applied")).toBeVisible();
+    await waitFor(() =>
+      expect(screen.getByRole("button", { name: "Import profile" })).toHaveFocus(),
+    );
     expect(screen.getByText("Custom / modified")).toBeVisible();
+  });
+
+  it("honestly disables profile mutations in the synthetic browser preview", async () => {
+    const user = userEvent.setup();
+    await openApp();
+    await user.click(within(settingsNav()).getByRole("button", { name: "Profiles" }));
+    expect(screen.getByRole("button", { name: "Apply Xbox Series X" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Export profile" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Import profile" })).toBeDisabled();
+    expect(screen.getByText(/Profile changes are disabled in this browser preview/)).toBeVisible();
   });
 
   it("starts zoomed to 115 percent and supports Ctrl+wheel, keyboard, and reset controls", async () => {

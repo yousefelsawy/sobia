@@ -22,6 +22,19 @@ function loadZoom(): number {
   }
 }
 
+type LayoutBand = "wide" | "compact" | "narrow" | "mobile" | "tiny";
+
+function browserLayoutBand(zoom: number): LayoutBand {
+  // CSS zoom in the browser demo does not update media-query widths.
+  // Mirror the breakpoints on a data attribute for the CSS fallback.
+  const effectiveWidth = window.innerWidth / zoom;
+  if (effectiveWidth <= 620) return "tiny";
+  if (effectiveWidth <= 900) return "mobile";
+  if (effectiveWidth <= 1000) return "narrow";
+  if (effectiveWidth <= 1310) return "compact";
+  return "wide";
+}
+
 /** Persistent browser-like page zoom with Ctrl+wheel and keyboard shortcuts. */
 export function useAppZoom() {
   const [zoom, setZoom] = useState(loadZoom);
@@ -36,6 +49,7 @@ export function useAppZoom() {
     if (isTauriRuntime()) {
       document.documentElement.style.removeProperty("--app-zoom");
       document.documentElement.style.zoom = "";
+      delete document.documentElement.dataset.uiBand;
       let cancelled = false;
       void import("@tauri-apps/api/webview")
         .then(({ getCurrentWebview }) => {
@@ -55,6 +69,15 @@ export function useAppZoom() {
     }
     document.documentElement.style.setProperty("--app-zoom", String(zoom));
     document.documentElement.style.zoom = String(zoom);
+    const updateLayoutBand = () => {
+      document.documentElement.dataset.uiBand = browserLayoutBand(zoom);
+    };
+    updateLayoutBand();
+    window.addEventListener("resize", updateLayoutBand);
+    return () => {
+      window.removeEventListener("resize", updateLayoutBand);
+      delete document.documentElement.dataset.uiBand;
+    };
   }, [zoom]);
 
   useEffect(() => {

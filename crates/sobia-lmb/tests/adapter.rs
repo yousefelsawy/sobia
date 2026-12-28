@@ -692,7 +692,10 @@ fn the_real_vodka_keyboard_and_mouse_choice_is_available_and_preserved() {
 fn builtin_profiles_apply_through_the_safe_transaction_and_preserve_personal_settings() {
     let original = format!(
         "{}\n[future]\nkeep = 'yes'\n",
-        include_str!("../../../fixtures/demo-lmb.toml")
+        include_str!("../../../fixtures/demo-lmb.toml").replace(
+            "[raw_block]\n",
+            "[raw_block]\nunknown_raw_key = \"mystery\"\n"
+        )
     );
     let directory = fixture(&original, SUPPORTED_LMB_VERSION);
     let before = load_snapshot(directory.path()).unwrap();
@@ -724,6 +727,10 @@ fn builtin_profiles_apply_through_the_safe_transaction_and_preserve_personal_set
     let text = read_config(&directory);
     assert!(text.starts_with("# Synthetic LMB 0.9.1 demo configuration"));
     assert!(text.contains("[future]\nkeep = 'yes'"));
+    assert!(
+        !text.contains("unknown_raw_key"),
+        "a built-in LMB preset owns the whole raw table, including unknown keys"
+    );
     assert!(text.contains("launcher_preset = \"series_x\""));
     assert_ne!(text, original);
     let files: Vec<PathBuf> = fs::read_dir(backups(&directory))
@@ -766,8 +773,11 @@ fn builtin_profiles_stamp_a_minimal_file_and_reject_unknown_names() {
 
 #[test]
 fn modified_profiles_export_and_import_as_portable_toml() {
-    let demo = include_str!("../../../fixtures/demo-lmb.toml");
-    let directory = fixture(demo, SUPPORTED_LMB_VERSION);
+    let demo = include_str!("../../../fixtures/demo-lmb.toml").replace(
+        "[raw_block]\n",
+        "[raw_block]\nunknown_raw_key = \"mystery\"\n",
+    );
+    let directory = fixture(&demo, SUPPORTED_LMB_VERSION);
     let before = load_snapshot(directory.path()).unwrap();
     let exported = export_profile(directory.path()).unwrap();
     assert_eq!(exported.suggested_file_name, "ps5-pro-modified.toml");
@@ -781,18 +791,67 @@ fn modified_profiles_export_and_import_as_portable_toml() {
     assert!(preview_imported_profile("not = [valid").is_err());
     assert!(preview_imported_profile("[meta]\nname = 'Empty'\n").is_err());
 
-    let after = apply_imported_profile(
+    let portable_ids = [
+        "display.hdr",
+        "display.hdr_peak_nits",
+        "display.hdr_tonemap",
+        "controls.first_person",
+        "controls.preset",
+        "ui.perf_overlay",
+        "graphics.upscaler_mode",
+    ];
+    let original_values: Vec<Value> = portable_ids
+        .iter()
+        .map(|id| setting(&before, id).value.clone())
+        .collect();
+    let modified = apply_changes(
         directory.path(),
         &before.revision,
+        &[
+            change(&["display", "hdr"], json!(false)),
+            change(&["display", "hdr_peak_nits"], json!(900)),
+            change(&["display", "hdr_tonemap"], json!("aces")),
+            change(&["controls", "first_person"], json!(false)),
+            change(&["controls", "preset"], json!("default")),
+            change(&["ui", "perf_overlay"], json!("off")),
+            change(&["graphics", "upscaler_mode"], json!("balanced")),
+        ],
+        &backups(&directory),
+    )
+    .unwrap();
+    assert_ne!(setting(&modified, "display.hdr").value, original_values[0]);
+    assert_eq!(
+        setting(&modified, "controls.preset").value,
+        json!("default")
+    );
+
+    let after = apply_imported_profile(
+        directory.path(),
+        &modified.revision,
         &exported.contents,
         &backups(&directory),
     )
     .unwrap();
     assert!(after.editable);
     assert_eq!(after.baseline.preset_id, None);
+    for (id, expected) in portable_ids.iter().zip(&original_values) {
+        assert_eq!(
+            &setting(&after, id).value,
+            expected,
+            "imported portable value {id} should round-trip"
+        );
+    }
     let text = read_config(&directory);
     assert!(text.contains("launcher_preset = \"ps5_pro modified\""));
     assert!(text.contains("launcher_preset_settings = "));
+    assert!(
+        text.contains("profile = \"ps5_pro\""),
+        "import must not remove the personal meta.profile value absent from the file"
+    );
+    assert!(
+        text.contains("unknown_raw_key = \"mystery\""),
+        "sparse imports leave raw keys not present in the file untouched"
+    );
     // Exporting the imported profile keeps its name instead of stacking "modified".
     let again = export_profile(directory.path()).unwrap();
     assert_eq!(again.suggested_file_name, "ps5-pro-modified.toml");

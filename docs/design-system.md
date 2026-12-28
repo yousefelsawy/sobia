@@ -63,7 +63,10 @@ primary/secondary text, accent ink, and focus/control contrast all pass.
   Zoom supports Ctrl + mouse wheel, Ctrl + `+`/`-`, and Ctrl + `0` to reset.
   Native desktop zoom uses the WebView zoom API with the
   `core:webview:allow-set-webview-zoom` capability; the browser demo mirrors
-  it with CSS zoom and viewport-width compensation.
+  it with CSS zoom, viewport-width compensation, and effective-width layout
+  bands that mirror native breakpoints because CSS zoom does not change media
+  queries. The browser demo shows Profiles read-only rather than simulating
+  real preset mutations.
 - Main column: Overview hero/cards or a page title, plain-language description,
   then collapsible sections. Settings pages default to **Essentials**: the
   first section is open, specialist sections are tucked below with their

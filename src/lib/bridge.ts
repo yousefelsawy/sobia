@@ -17,6 +17,8 @@ import type {
 
 export interface Bridge {
   readonly mode: "native" | "demo";
+  /** Synthetic browser previews show profile cards but cannot mutate real profiles. */
+  readonly profilesReadOnly?: boolean;
   appInfo(): Promise<AppInfo>;
   loadSettings(root: string): Promise<SettingsSnapshot>;
   chooseInstallFolder(): Promise<string | null>;

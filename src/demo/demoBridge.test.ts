@@ -58,4 +58,27 @@ describe("browser demo bridge", () => {
     expect(next.hdr.blackFloor).toBe(0);
     expect(next.changedCount).toBe(first.changedCount - 1);
   });
+
+  it("refuses profile mutations instead of faking a verified change in the browser demo", async () => {
+    const first = await bridge.loadSettings("");
+    await expect(
+      bridge.applyBuiltinProfile({
+        root: first.install.root,
+        expectedRevision: first.revision,
+        profileId: "series_x",
+      }),
+    ).rejects.toMatchObject({ code: "previewOnly" });
+    await expect(bridge.pickProfileFile()).rejects.toMatchObject({ code: "previewOnly" });
+    await expect(bridge.saveProfileExport(first.install.root)).rejects.toMatchObject({
+      code: "previewOnly",
+    });
+    await expect(
+      bridge.applyImportedProfile({
+        root: first.install.root,
+        expectedRevision: first.revision,
+        contents: "[meta]\nname = 'bogus'\n",
+      }),
+    ).rejects.toMatchObject({ code: "previewOnly" });
+    expect((await bridge.loadSettings("")).baseline.presetId).toBe("ps5_pro");
+  });
 });
