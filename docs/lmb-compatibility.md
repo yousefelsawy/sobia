@@ -169,8 +169,9 @@ still move both values during that session. Sobia validates retained scene and
 floor overrides against the supported contract before writing. Legacy
 `LARP_HDR_PAPER_WHITE` is recognized only for warning/cleanup, not presented as
 a working brightness control. Third-party HDR layers such as NVIDIA RTX HDR
-can overlap the game's HDR output; that interaction is outside Sobia's config
-editor and must be diagnosed in the display/driver layer.
+can overlap the game's HDR output. That is outside `lmb.toml`, but Sobia's
+Display & HDR page offers a separate, consent-gated NVIDIA driver-profile
+control that explains administrator rights and backs up original values.
 
 A startup log check can report which values LMB recorded. It is evidence of
 config propagation, not a measurement of photons emitted by the monitor.

@@ -275,6 +275,20 @@ describe("Sobia settings studio", () => {
     expect(window.localStorage.getItem("sobia.theme.v1")).toContain("midnight-iris");
   });
 
+  it("offers the black-and-white Graphite Monochrome dark theme", async () => {
+    const user = userEvent.setup();
+    const { container } = render(<App bridge={bridge} />);
+    await screen.findByText(/Tune the picture/);
+    await user.click(screen.getByRole("button", { name: "Appearance and colors" }));
+    await user.click(screen.getByRole("button", { name: /Graphite Monochrome/ }));
+    await waitFor(() => expect(document.documentElement.dataset.theme).toBe("graphite-monochrome"));
+    expect(container.querySelector(".app-shell")).toBeTruthy();
+    expect(window.localStorage.getItem("sobia.theme.v1")).toContain("graphite-monochrome");
+    expect(
+      getComputedStyle(document.documentElement).getPropertyValue("--color-accent").trim(),
+    ).toBe("#e6e6e6");
+  });
+
   it("seeds the custom palette from a newly chosen base theme", async () => {
     const user = userEvent.setup();
     render(<App bridge={bridge} />);

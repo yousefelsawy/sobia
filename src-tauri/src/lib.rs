@@ -1,6 +1,7 @@
 use std::fs::{File, OpenOptions};
 use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
+use std::process::Command;
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use serde::{Deserialize, Serialize};
@@ -16,6 +17,8 @@ use tauri_plugin_dialog::DialogExt;
 
 mod display;
 mod launch;
+pub mod rtx_hdr;
+mod updater;
 
 use display::HdrDisplayInfo;
 use launch::{LaunchLogExcerpt, LaunchManager, LaunchStartError, LaunchStatus};
@@ -415,6 +418,317 @@ fn detect_hdr_display() -> Result<HdrDisplayInfo, CommandError> {
         .map_err(|message| CommandError::new("displayDetectionFailed", message))
 }
 
+impl From<updater::UpdateError> for CommandError {
+    fn from(error: updater::UpdateError) -> Self {
+        Self::new(error.code(), error.to_string())
+    }
+}
+
+fn update_staging_directory(app: &AppHandle) -> Result<PathBuf, CommandError> {
+    app.path()
+        .app_local_data_dir()
+        .map(|directory| directory.join("updates"))
+        .map_err(|error| {
+            CommandError::new(
+                "updateStagingUnavailable",
+                format!("Sobia could not locate its update staging folder: {error}"),
+            )
+        })
+}
+
+impl From<rtx_hdr::RtxHdrError> for CommandError {
+    fn from(error: rtx_hdr::RtxHdrError) -> Self {
+        let code = match error.code {
+            rtx_hdr::RtxHdrErrorCode::InvalidExecutable => "rtxInvalidExecutable",
+            rtx_hdr::RtxHdrErrorCode::NvapiUnavailable => "rtxNvapiUnavailable",
+            rtx_hdr::RtxHdrErrorCode::NvapiCallFailed => "rtxNvapiCallFailed",
+            rtx_hdr::RtxHdrErrorCode::ProfileNotFound => "rtxProfileNotFound",
+            rtx_hdr::RtxHdrErrorCode::ProfileMismatch => "rtxProfileMismatch",
+            rtx_hdr::RtxHdrErrorCode::UnsupportedSettingType => "rtxUnsupportedSettingType",
+            rtx_hdr::RtxHdrErrorCode::ElevationRequired => "rtxElevationRequired",
+            rtx_hdr::RtxHdrErrorCode::WriteFailed => "rtxWriteFailed",
+            rtx_hdr::RtxHdrErrorCode::VerificationFailed => "rtxVerificationFailed",
+            rtx_hdr::RtxHdrErrorCode::BackupNotFound => "rtxBackupNotFound",
+            rtx_hdr::RtxHdrErrorCode::BackupInvalid => "rtxBackupInvalid",
+            rtx_hdr::RtxHdrErrorCode::BackupWriteFailed => "rtxBackupWriteFailed",
+            rtx_hdr::RtxHdrErrorCode::BackupRemoveFailed => "rtxBackupRemoveFailed",
+            rtx_hdr::RtxHdrErrorCode::DataDirectoryUnavailable => "rtxDataDirectoryUnavailable",
+        };
+        Self::new(code, error.to_string())
+    }
+}
+
+fn app_data_directory(app: &AppHandle) -> Result<PathBuf, CommandError> {
+    app.path().app_local_data_dir().map_err(|error| {
+        CommandError::new(
+            "rtxDataDirectoryUnavailable",
+            format!("Sobia could not locate its local application data folder: {error}"),
+        )
+    })
+}
+
+/// NVIDIA associates the running game with LMB's runtime executable, not the
+/// storage-only `game_scarlett_master.exe` beside LMB. Sobia never accepts a
+/// caller-supplied arbitrary path for a driver-profile operation.
+fn game_executable_for(root: &str) -> Result<PathBuf, CommandError> {
+    let install = Path::new(root);
+    let executable = install.join("larp.exe");
+    if executable.is_file() {
+        Ok(executable)
+    } else {
+        Err(CommandError::new(
+            "rtxGameExecutableNotFound",
+            "Sobia could not find LMB's larp.exe runtime in the supported install folder.",
+        ))
+    }
+}
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct RtxHdrView {
+    #[serde(flatten)]
+    status: rtx_hdr::RtxHdrStatus,
+    pending_backup: bool,
+}
+
+fn rtx_view(executable: &Path, data_dir: &Path) -> Result<RtxHdrView, CommandError> {
+    let status = rtx_hdr::status(executable)?;
+    let pending_backup = rtx_hdr::pending_backup(executable, data_dir)?.is_some();
+    Ok(RtxHdrView {
+        status,
+        pending_backup,
+    })
+}
+
+/// Windows PowerShell `-EncodedCommand` takes UTF-16LE bytes as base64. Passing
+/// the script this way avoids a predictable, user-writable `.ps1` path that
+/// another process could replace before the elevated process reads it.
+fn powershell_encoded_command(script: &str) -> String {
+    const ALPHABET: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+    let bytes: Vec<u8> = script.encode_utf16().flat_map(u16::to_le_bytes).collect();
+    let mut encoded = String::with_capacity(bytes.len().div_ceil(3) * 4);
+    for chunk in bytes.chunks(3) {
+        let a = chunk[0];
+        let b = chunk.get(1).copied().unwrap_or(0);
+        let c = chunk.get(2).copied().unwrap_or(0);
+        encoded.push(char::from(ALPHABET[usize::from(a >> 2)]));
+        encoded.push(char::from(
+            ALPHABET[usize::from((a & 0x03) << 4 | (b >> 4))],
+        ));
+        encoded.push(if chunk.len() > 1 {
+            char::from(ALPHABET[usize::from((b & 0x0f) << 2 | (c >> 6))])
+        } else {
+            '='
+        });
+        encoded.push(if chunk.len() > 2 {
+            char::from(ALPHABET[usize::from(c & 0x3f)])
+        } else {
+            '='
+        });
+    }
+    encoded
+}
+
+#[tauri::command]
+#[allow(clippy::needless_pass_by_value)]
+fn rtx_hdr_status(app: AppHandle, root: String) -> Result<RtxHdrView, CommandError> {
+    let executable = game_executable_for(&root)?;
+    rtx_view(&executable, &app_data_directory(&app)?)
+}
+
+#[tauri::command]
+#[allow(clippy::needless_pass_by_value)]
+fn rtx_hdr_disable(
+    app: AppHandle,
+    manager: State<'_, LaunchManager>,
+    root: String,
+) -> Result<RtxHdrView, CommandError> {
+    ensure_not_launching(&manager)?;
+    let executable = game_executable_for(&root)?;
+    let data_dir = app_data_directory(&app)?;
+    rtx_hdr::disable(&executable, &data_dir)?;
+    rtx_view(&executable, &data_dir)
+}
+
+#[tauri::command]
+#[allow(clippy::needless_pass_by_value)]
+fn rtx_hdr_restore(
+    app: AppHandle,
+    manager: State<'_, LaunchManager>,
+    root: String,
+) -> Result<RtxHdrView, CommandError> {
+    ensure_not_launching(&manager)?;
+    let executable = game_executable_for(&root)?;
+    let data_dir = app_data_directory(&app)?;
+    rtx_hdr::restore_from(&executable, &data_dir)?;
+    rtx_view(&executable, &data_dir)
+}
+
+#[tauri::command]
+#[allow(clippy::needless_pass_by_value)]
+async fn rtx_hdr_disable_elevated(
+    app: AppHandle,
+    manager: State<'_, LaunchManager>,
+    root: String,
+) -> Result<RtxHdrView, CommandError> {
+    ensure_not_launching(&manager)?;
+    let executable = game_executable_for(&root)?;
+    let data_dir = app_data_directory(&app)?;
+    let view = tauri::async_runtime::spawn_blocking(move || -> Result<RtxHdrView, CommandError> {
+        let script = rtx_hdr::elevated_disable_script(&executable, &data_dir)?;
+        let encoded = powershell_encoded_command(&script);
+        let outer = format!(
+            "$ErrorActionPreference='Stop'; $p=Start-Process -FilePath (Join-Path $env:SystemRoot 'System32\\WindowsPowerShell\\v1.0\\powershell.exe') -ArgumentList @('-NoProfile','-NonInteractive','-ExecutionPolicy','Bypass','-EncodedCommand','{encoded}') -Verb RunAs -Wait -PassThru -WindowStyle Hidden; exit $p.ExitCode"
+        );
+        #[cfg(windows)]
+        {
+            use std::os::windows::process::CommandExt;
+            const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+            let system_root = std::env::var_os("SystemRoot").unwrap_or_else(|| "C:\\Windows".into());
+            let powershell = PathBuf::from(system_root)
+                .join("System32")
+                .join("WindowsPowerShell")
+                .join("v1.0")
+                .join("powershell.exe");
+            let status = Command::new(&powershell)
+                .args(["-NoProfile", "-NonInteractive", "-Command", &outer])
+                .creation_flags(CREATE_NO_WINDOW)
+                .output()
+                .map_err(|error| {
+                    CommandError::new(
+                        "rtxElevationFailed",
+                        format!("Sobia could not start the administrator helper: {error}"),
+                    )
+                })?;
+            if !status.status.success() {
+                return Err(CommandError::new(
+                    "rtxElevationFailed",
+                    "Administrator approval was declined or the elevated profile write did not succeed. Any original values remain backed up; no change is reported unless the fresh read matches.",
+                ));
+            }
+        }
+        #[cfg(not(windows))]
+        {
+            let _ = &outer;
+            return Err(CommandError::new(
+                "rtxNvapiUnavailable",
+                "NVIDIA RTX HDR profile control is only available on Windows.",
+            ));
+        }
+        #[allow(unreachable_code)]
+        let view = rtx_view(&executable, &data_dir)?;
+        if !view.status.available || view.status.enabled != Some(false) {
+            return Err(CommandError::new(
+                "rtxVerificationFailed",
+                "The elevated helper exited successfully, but Sobia could not confirm that RTX HDR is off in this game's NVIDIA profile. Review the backup and profile status before trying again.",
+            ));
+        }
+        Ok(view)
+    })
+    .await
+    .map_err(|error| {
+        CommandError::new(
+            "rtxElevationFailed",
+            format!("The administrator helper stopped unexpectedly: {error}"),
+        )
+    })??;
+    Ok(view)
+}
+
+#[tauri::command]
+#[allow(clippy::needless_pass_by_value)]
+async fn rtx_hdr_restore_elevated(
+    app: AppHandle,
+    manager: State<'_, LaunchManager>,
+    root: String,
+) -> Result<RtxHdrView, CommandError> {
+    ensure_not_launching(&manager)?;
+    let executable = game_executable_for(&root)?;
+    let data_dir = app_data_directory(&app)?;
+    let view = tauri::async_runtime::spawn_blocking(move || -> Result<RtxHdrView, CommandError> {
+        let script = rtx_hdr::elevated_restore_script(&executable, &data_dir)?;
+        let encoded = powershell_encoded_command(&script);
+        let outer = format!(
+            "$ErrorActionPreference='Stop'; $p=Start-Process -FilePath (Join-Path $env:SystemRoot 'System32\\WindowsPowerShell\\v1.0\\powershell.exe') -ArgumentList @('-NoProfile','-NonInteractive','-ExecutionPolicy','Bypass','-EncodedCommand','{encoded}') -Verb RunAs -Wait -PassThru -WindowStyle Hidden; exit $p.ExitCode"
+        );
+        #[cfg(windows)]
+        {
+            use std::os::windows::process::CommandExt;
+            const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+            let system_root = std::env::var_os("SystemRoot").unwrap_or_else(|| "C:\\Windows".into());
+            let powershell = PathBuf::from(system_root)
+                .join("System32")
+                .join("WindowsPowerShell")
+                .join("v1.0")
+                .join("powershell.exe");
+            let status = Command::new(&powershell)
+                .args(["-NoProfile", "-NonInteractive", "-Command", &outer])
+                .creation_flags(CREATE_NO_WINDOW)
+                .output()
+                .map_err(|error| {
+                    CommandError::new(
+                        "rtxElevationFailed",
+                        format!("Sobia could not start the administrator helper: {error}"),
+                    )
+                })?;
+            if !status.status.success() {
+                return Err(CommandError::new(
+                    "rtxElevationFailed",
+                    "Administrator approval was declined or the elevated restore did not succeed. The original-values backup remains available.",
+                ));
+            }
+        }
+        #[cfg(not(windows))]
+        {
+            let _ = &outer;
+            return Err(CommandError::new(
+                "rtxNvapiUnavailable",
+                "NVIDIA RTX HDR profile control is only available on Windows.",
+            ));
+        }
+        #[allow(unreachable_code)]
+        {
+            // The elevated script only reports NVAPI call success. Require the
+            // normal restore pass to read back the original own values and
+            // consume the backup before Sobia reports success.
+            rtx_hdr::restore_from(&executable, &data_dir)?;
+            rtx_view(&executable, &data_dir)
+        }
+    })
+    .await
+    .map_err(|error| {
+        CommandError::new(
+            "rtxElevationFailed",
+            format!("The administrator helper stopped unexpectedly: {error}"),
+        )
+    })??;
+    Ok(view)
+}
+
+#[tauri::command]
+async fn check_for_update() -> Result<updater::UpdateStatus, CommandError> {
+    updater::check_latest().await.map_err(CommandError::from)
+}
+
+#[tauri::command]
+#[allow(clippy::needless_pass_by_value)]
+async fn download_update(
+    app: AppHandle,
+    candidate: updater::UpdateCandidate,
+) -> Result<updater::StagedUpdate, CommandError> {
+    let staging = update_staging_directory(&app)?;
+    updater::download_and_verify(&candidate, &staging)
+        .await
+        .map_err(CommandError::from)
+}
+
+#[tauri::command]
+#[allow(clippy::needless_pass_by_value)]
+fn install_update(app: AppHandle, candidate: updater::UpdateCandidate) -> Result<(), CommandError> {
+    let staging = update_staging_directory(&app)?;
+    updater::launch_staged_installer(&candidate, &staging).map_err(CommandError::from)
+}
+
 impl From<LaunchStartError> for CommandError {
     fn from(error: LaunchStartError) -> Self {
         match error {
@@ -453,6 +767,14 @@ pub fn run() {
             launch_status,
             read_launch_log,
             detect_hdr_display,
+            rtx_hdr_status,
+            rtx_hdr_disable,
+            rtx_hdr_restore,
+            rtx_hdr_disable_elevated,
+            rtx_hdr_restore_elevated,
+            check_for_update,
+            download_update,
+            install_update,
             apply_builtin_profile,
             apply_imported_profile,
             pick_profile_file,

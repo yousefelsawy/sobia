@@ -74,9 +74,10 @@ binaries.
 - Call **LMB's own headless `--play` entry point** for normal launches. Do not
   reimplement release signature checks, launch policy, or runtime invocation in
   the UI.
-- The HDR split is explicit: HUD paper white, scene paper white, and black-floor
-  cleanup are different controls. Do not present LMB's coupled live “HDR Paper
-  White” control as a safe HUD-only brightness slider.
+- Sobia does not offer a HUD-brightness override: hardware testing showed the
+  startup `LARP_HDR_PAPER_WHITE` override did not reliably lower measured HUD
+  luminance, so that control was removed. Keep scene paper-white and
+  black-floor cleanup; never present a coupled Paper White value as HUD-only.
 - GPL-3.0-or-later with accurate credits is required. Check dependency licenses
   before adding packages; keep the notices current.
 

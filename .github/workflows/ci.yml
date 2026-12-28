@@ -48,6 +48,9 @@ jobs:
       - name: Check frontend formatting
         run: npm run format
 
+      - name: Check third-party notices are current
+        run: npm run notices:check
+
       - name: Set up Rust
         uses: dtolnay/rust-toolchain@stable
         with:

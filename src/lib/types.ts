@@ -111,7 +111,7 @@ export function withoutHudBrightnessControl(source: SettingsSnapshot): SettingsS
       ...section,
       settings: section.settings.filter((setting) => {
         if (setting.id !== "hdr.hud-paper-white") return true;
-        removed += 1;
+        if (setting.modified) removed += 1;
         return false;
       }),
     })),
@@ -207,6 +207,37 @@ export interface AppInfo {
   name: string;
   version: string;
   description: string;
+}
+
+export interface RtxHdrView {
+  available: boolean;
+  enabled?: boolean;
+  detail?: string;
+  profileName?: string;
+  rtxHdrEnable?: number;
+  driverFlags?: number;
+  pendingBackup: boolean;
+}
+
+export interface UpdateCandidate {
+  version: string;
+  tag: string;
+  target: string;
+  asset: string;
+  sha256: string;
+  size: number;
+  signature: string;
+}
+
+export type UpdateStatus =
+  | { state: "unavailable"; reason: { code: string; message: string } }
+  | { state: "upToDate"; currentVersion: string; latestVersion: string }
+  | { state: "available"; currentVersion: string; candidate: UpdateCandidate };
+
+export interface StagedUpdate {
+  candidate: UpdateCandidate;
+  path: string;
+  bytes: number;
 }
 
 export interface HdrDisplayInfo {

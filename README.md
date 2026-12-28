@@ -22,7 +22,7 @@ runtime, mods, or third-party brand assets.
 
 - **Quiet, readable appearance.** Obsidian Amethyst uses near-black neutral
   slate surfaces with high-contrast text and a restrained lavender accent.
-  Midnight Iris, Aubergine Dusk, and Paper Lilac are included. A customizer
+  Midnight Iris, Aubergine Dusk, Graphite Monochrome, and Paper Lilac are included. A customizer
   derives a full palette from four base colors, previews it live, and refuses
   to save combinations that fail the contrast checks.
 - **Comfortable scale.** Sobia opens at **115% zoom**. The top bar has
@@ -87,6 +87,26 @@ runtime, mods, or third-party brand assets.
   `display.hdr_peak_nits` (with Undo). While HDR is off, Windows only exposes
   an SDR desktop value, so Sobia leaves your saved peak alone and offers a
   **Refresh from display** action for when HDR is active.
+- **NVIDIA RTX HDR overlap control.** On the Display & HDR page Sobia reads the
+  game's own NVIDIA driver profile (through NVAPI) and reports whether RTX HDR
+  is active there. **Disable RTX HDR for this game…** explains that changing a
+  driver profile requires administrator rights, then Windows shows a UAC
+  prompt. Sobia backs up the original driver values before writing and offers
+  Restore. It never changes global profiles or games other than the detected
+  target. This driver integration is independent of LMB's configuration and
+  is only active when NVAPI exposes that game profile.
+- **Signature-verified Sobia updates.** The refresh button in the top bar
+  checks GitHub Releases for a newer Sobia build. A release must provide a
+  signed `latest.json`; Sobia verifies its Ed25519 signature with the embedded
+  public key, checks the installer size and SHA-256, downloads it to a private
+  staging folder, then asks again before launching the installer. Until this
+  private repository has its first public, signed release the panel honestly
+  says no update is available. Updating Sobia never updates, migrates, or
+  rewrites LMB; an older/unknown LMB installation stays on its existing
+  read-only compatibility path.
+- **A more distinctive mark.** The launcher icon and in-app logo use a
+  beveled violet ribbon monogram with an aperture spark on aubergine glass,
+  rendered from one SVG into Windows, macOS and PNG icon sizes.
 - **Lossless, guarded writes.** Sobia preserves comments, ordering, unknown
   keys, CRLF-only line endings, and a UTF-8 BOM where present. Mixed-ending
   input is shown read-only rather than rewritten. Every write checks format strictness
@@ -120,7 +140,7 @@ runtime, mods, or third-party brand assets.
 
 ## HDR and launch limits
 
-- The HUD, scene, and black-floor values are **startup targets**, not a
+- Scene paper-white and black-floor values are **startup targets**, not a
   measurement of photons or monitor output. LMB 0.9.1 resolves explicit
   startup overrides before its normal coupled Paper White path.
 - Peak brightness is also a target. Windows' active-HDR report depends on the
@@ -128,9 +148,9 @@ runtime, mods, or third-party brand assets.
   rather than the panel's measured capability. Treat the captured number as a
   practical highlight ceiling and adjust it if your panel needs a different
   value.
-- LMB's live F10 Paper White control can still recouple HUD and scene for that
-  session. Sobia keeps the split in `lmb.toml` and restores it at the next
-  launch. Use Sobia's HUD control rather than F10 when you want them separate.
+- LMB's native Paper White control (in F10 for the live session) affects HUD
+  and scene together. Sobia no longer offers a HUD-only brightness override:
+  hardware testing showed it did not reliably lower measured HUD luminance.
 - “Black floor 0” is LMB's near-black cleanup parameter, not a guarantee that
   every pixel is physically black and not a full-range brightness control.
 - **The reported VRR flicker is attributed to the LMB launcher's own UI, not
@@ -180,9 +200,9 @@ land through pull requests. Do not run automated tests against a real game
 installation or the real runtime executable.
 
 ```powershell
-npm run check       # types, lint, 49 unit/component tests, build, formatting, notices
+npm run check       # types, lint, 55 unit/component tests, build, formatting, notices
 npm run test:e2e    # 5 browser UI checks with screenshots (needs Edge)
-cargo test --workspace  # 41 Rust tests
+cargo test --workspace  # 84 Rust tests
 npx tauri build --debug --no-bundle
 ```
 

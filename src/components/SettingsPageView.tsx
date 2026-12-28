@@ -2,6 +2,7 @@ import { ChevronDown, RotateCcw, SlidersHorizontal } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 
 import { displayValue, whenLabel } from "../lib/format";
+import type { Bridge } from "../lib/bridge";
 import type {
   HdrDisplayInfo,
   JsonValue,
@@ -11,6 +12,7 @@ import type {
   SettingView,
 } from "../lib/types";
 import { HdrStudio } from "./HdrStudio";
+import { RtxHdrCard } from "./RtxHdrCard";
 import { SettingControl } from "./SettingControl";
 
 export interface FocusRequest {
@@ -49,6 +51,7 @@ function initialCollapsed(
 }
 
 interface SettingsPageViewProps {
+  bridge: Bridge;
   snapshot: SettingsSnapshot;
   page: SettingsPage;
   busy: boolean;
@@ -63,10 +66,12 @@ interface SettingsPageViewProps {
   onChange: (setting: SettingView, value: JsonValue) => void;
   onRevertSettings: (settings: SettingView[], context: string) => void;
   onResetHdrOverrides: () => void;
+  onClearLegacyHudOverride: () => void;
   onRefreshPeak: () => void;
 }
 
 export function SettingsPageView({
+  bridge,
   snapshot,
   page,
   busy,
@@ -81,6 +86,7 @@ export function SettingsPageView({
   onChange,
   onRevertSettings,
   onResetHdrOverrides,
+  onClearLegacyHudOverride,
   onRefreshPeak,
 }: SettingsPageViewProps) {
   const [collapsed, setCollapsed] = useState<Set<string>>(() =>
@@ -251,7 +257,16 @@ export function SettingsPageView({
           onInspect={onInspect}
           onChange={onChange}
           onReset={onResetHdrOverrides}
+          onClearLegacyHud={onClearLegacyHudOverride}
           onRefreshPeak={onRefreshPeak}
+        />
+      )}
+      {page.id === "display" && (
+        <RtxHdrCard
+          key={snapshot.install.root}
+          bridge={bridge}
+          root={snapshot.install.root}
+          disabled={disabled}
         />
       )}
 

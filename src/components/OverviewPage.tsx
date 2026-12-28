@@ -23,7 +23,7 @@ interface OverviewPageProps {
 
 const QUICK_LABELS: Record<string, string> = {
   graphics: "Upscaling, lighting, and detail",
-  display: "Screen pacing and the HUD/scene split",
+  display: "Screen pacing and HDR scene targets",
   controls: "Input, first person, and DualSense",
   hud: "In-game HUD and F10 panel",
   launch: "Memory, shaders, and startup",
@@ -137,7 +137,7 @@ export function OverviewPage({ snapshot, busy, onNavigate, onChangeFolder }: Ove
             </div>
           </div>
           <p className="summary-card__note">
-            Scene paper white and near-black cleanup stay independent of HUD brightness.
+            Scene paper white and near-black cleanup are explicit optional startup targets.
           </p>
           <button type="button" className="summary-link" onClick={() => onNavigate("display")}>
             Open HDR controls

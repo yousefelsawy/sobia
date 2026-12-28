@@ -1,4 +1,4 @@
-import { GitCompareArrows, Minus, Palette, Plus, Search } from "lucide-react";
+import { GitCompareArrows, Minus, Palette, Plus, RefreshCw, Search } from "lucide-react";
 
 import type { SettingsPage, ViewId } from "../lib/types";
 
@@ -14,6 +14,7 @@ interface TopBarProps {
   onZoomReset: () => void;
   onNavigate: (view: ViewId) => void;
   onSearch: () => void;
+  onUpdates: () => void;
 }
 
 export function TopBar({
@@ -28,6 +29,7 @@ export function TopBar({
   onZoomReset,
   onNavigate,
   onSearch,
+  onUpdates,
 }: TopBarProps) {
   return (
     <header className="topbar">
@@ -122,6 +124,15 @@ export function TopBar({
           <GitCompareArrows size={15} aria-hidden="true" />
           <span>Changed</span>
           <span className="changed-count">{changedCount}</span>
+        </button>
+        <button
+          type="button"
+          className="icon-button"
+          onClick={onUpdates}
+          aria-label="Sobia updates"
+          title="Check for Sobia updates"
+        >
+          <RefreshCw size={17} aria-hidden="true" />
         </button>
         <button
           type="button"

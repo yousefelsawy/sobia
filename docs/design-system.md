@@ -140,8 +140,9 @@ primary/secondary text, accent ink, and focus/control contrast all pass.
 Themes are saved locally in WebView preference storage. A built-in theme is a
 versioned semantic token set. A custom theme is data: name, base palette, and
 four colors. The editor offers color pickers, live preview, contrast
-diagnostics, and Save. Four presets ship: Obsidian Amethyst (default), Midnight
-Iris, Aubergine Dusk, and Paper Lilac.
+diagnostics, and Save. Five presets ship: Obsidian Amethyst (default), Midnight
+Iris, Aubergine Dusk, Graphite Monochrome (a pure black-and-white dark option),
+and Paper Lilac.
 
 Themes are data, not CSS from disk: no arbitrary style injection, remote
 imports, or scripts. JSON import/export and multiple custom-theme slots are

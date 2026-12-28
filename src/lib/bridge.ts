@@ -12,7 +12,11 @@ import type {
   LaunchStatus,
   ProfileFileSelection,
   ResetHdrRequest,
+  RtxHdrView,
   SettingsSnapshot,
+  StagedUpdate,
+  UpdateCandidate,
+  UpdateStatus,
 } from "./types";
 
 export interface Bridge {
@@ -32,6 +36,14 @@ export interface Bridge {
   launchStatus(): Promise<LaunchStatus>;
   readLaunchLog(root: string): Promise<LaunchLogExcerpt | null>;
   detectHdrDisplay(): Promise<HdrDisplayInfo>;
+  rtxHdrStatus(root: string): Promise<RtxHdrView>;
+  disableRtxHdr(root: string): Promise<RtxHdrView>;
+  disableRtxHdrElevated(root: string): Promise<RtxHdrView>;
+  restoreRtxHdr(root: string): Promise<RtxHdrView>;
+  restoreRtxHdrElevated(root: string): Promise<RtxHdrView>;
+  checkForUpdate(): Promise<UpdateStatus>;
+  downloadUpdate(candidate: UpdateCandidate): Promise<StagedUpdate>;
+  installUpdate(candidate: UpdateCandidate): Promise<void>;
 }
 
 export interface BridgeError {
@@ -86,6 +98,14 @@ const nativeBridge: Bridge = {
   launchStatus: () => invoke<LaunchStatus>("launch_status"),
   readLaunchLog: (root) => invoke<LaunchLogExcerpt | null>("read_launch_log", { root }),
   detectHdrDisplay: () => invoke<HdrDisplayInfo>("detect_hdr_display"),
+  rtxHdrStatus: (root) => invoke<RtxHdrView>("rtx_hdr_status", { root }),
+  disableRtxHdr: (root) => invoke<RtxHdrView>("rtx_hdr_disable", { root }),
+  disableRtxHdrElevated: (root) => invoke<RtxHdrView>("rtx_hdr_disable_elevated", { root }),
+  restoreRtxHdr: (root) => invoke<RtxHdrView>("rtx_hdr_restore", { root }),
+  restoreRtxHdrElevated: (root) => invoke<RtxHdrView>("rtx_hdr_restore_elevated", { root }),
+  checkForUpdate: () => invoke<UpdateStatus>("check_for_update"),
+  downloadUpdate: (candidate) => invoke<StagedUpdate>("download_update", { candidate }),
+  installUpdate: (candidate) => invoke<void>("install_update", { candidate }),
 };
 
 export function getDefaultBridge(): Bridge {

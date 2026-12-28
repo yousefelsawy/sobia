@@ -214,6 +214,41 @@ export function createDemoBridge(): Bridge {
         hdrActive: true,
       };
     },
+    async rtxHdrStatus() {
+      return {
+        available: false,
+        detail: "NVIDIA profile controls are available in the desktop app.",
+        pendingBackup: false,
+      };
+    },
+    async disableRtxHdr() {
+      failure("previewOnly", "NVIDIA profile changes are available in the Sobia desktop app.");
+    },
+    async disableRtxHdrElevated() {
+      failure("previewOnly", "NVIDIA profile changes are available in the Sobia desktop app.");
+    },
+    async restoreRtxHdr() {
+      failure("previewOnly", "NVIDIA profile changes are available in the Sobia desktop app.");
+    },
+    async restoreRtxHdrElevated() {
+      failure("previewOnly", "NVIDIA profile changes are available in the Sobia desktop app.");
+    },
+    async checkForUpdate() {
+      return {
+        state: "unavailable" as const,
+        reason: {
+          code: "previewMode",
+          message:
+            "This browser preview uses synthetic data and never checks for or installs updates.",
+        },
+      };
+    },
+    async downloadUpdate() {
+      failure("previewOnly", "Updates are only downloaded by the Sobia desktop app.");
+    },
+    async installUpdate() {
+      failure("previewOnly", "Updates are only installed by the Sobia desktop app.");
+    },
   };
 }
 

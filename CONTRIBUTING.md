@@ -23,7 +23,7 @@ messages such as:
 ```text
 feat(lmb): preserve unknown keys when changing a setting
 fix(launch): release the wait state when the launcher exits with an error
-docs(hdr): explain the startup split between HUD and scene luminance
+docs(hdr): explain scene paper-white startup target and HUD boundaries
 ```
 
 Do not mix formatting-only churn with behavior changes. Never commit generated

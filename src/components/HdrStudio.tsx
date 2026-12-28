@@ -27,6 +27,7 @@ interface HdrStudioProps {
   onInspect: (setting: SettingView) => void;
   onChange: (setting: SettingView, value: JsonValue) => void;
   onReset: () => void;
+  onClearLegacyHud: () => void;
   onRefreshPeak: () => void;
 }
 
@@ -45,6 +46,7 @@ export function HdrStudio({
   onInspect,
   onChange,
   onReset,
+  onClearLegacyHud,
   onRefreshPeak,
 }: HdrStudioProps) {
   const ordered = FIELD_IDS.map((id) => settings.find((setting) => setting.id === id)).filter(
@@ -74,7 +76,7 @@ export function HdrStudio({
           title="Sobia reads these overrides at the next LMB launch"
         >
           <span className="status-dot" aria-hidden="true" />
-          <span>{hdr.overridesActive ? "Startup split pinned" : "Using LMB fallback"}</span>
+          <span>{hdr.overridesActive ? "Startup overrides pinned" : "Using LMB fallback"}</span>
         </div>
       </div>
 
@@ -127,7 +129,7 @@ export function HdrStudio({
             type="button"
             className="button button--quiet"
             disabled={disabled}
-            onClick={onReset}
+            onClick={onClearLegacyHud}
           >
             <RotateCcw size={14} aria-hidden="true" />
             Clear legacy HUD override
